@@ -1,0 +1,30 @@
+# Waymo license: no dataset redistribution. Raw data, caches, and weights
+# never enter version control; scripts/ reproduces them locally.
+data/
+weights/
+predictions/
+reports/
+*.tfrecord*
+*.ckpt
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+.venv*/
+env-data/
+env-model/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Env / secrets
+.env

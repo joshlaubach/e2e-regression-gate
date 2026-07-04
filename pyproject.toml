@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "e2egate"
+version = "0.1.0"
+description = "Regression benchmarking harness (ship/no-ship gate) for end-to-end driving models on WOD-E2E"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyarrow>=15",
+    "scipy>=1.11",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "statsmodels>=0.14",
+]
+# env-data (Linux/WSL2 only, Python 3.10): official Waymo tooling. The
+# waymo-open-dataset package pins its own TensorFlow. Install with:
+#   uv venv env-data --python 3.10
+#   uv pip install -e ".[data]" --python env-data/bin/python
+data = [
+    'waymo-open-dataset-tf-2-12-0==1.6.7; sys_platform == "linux"',
+]
+# env-model: pinned by the model-agent in Phase 2 (torch cu128 wheels for
+# Blackwell sm_120). Kept empty until then so nothing rots.
+model = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/e2egate"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

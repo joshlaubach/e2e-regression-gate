@@ -1,0 +1,16 @@
+# Regression gate configuration. Semantics defined in PLAN.md Section 6.
+alpha: 0.05                       # family-wise error target
+delta_rfs: 0.25                   # non-inferiority margin, in RFS points
+delta_sensitivity: [0.10, 0.25, 0.50]
+n_min: 5                          # below this per bucket: NO-TEST (descriptives only)
+bootstrap_resamples: 10000        # BCa bootstrap
+permutation_exact_max_n: 14       # full 2^n sign-flip enumeration up to this n
+permutation_mc_draws: 20000       # Monte Carlo draws above it
+power_target: 0.80                # power level for MDE reporting
+underpowered_mde_factor: 2.0      # MDE > factor * delta => structurally underpowered
+family: overall_plus_buckets      # Bonferroni family = {Overall} + gated buckets
+safety_critical_buckets:          # must PASS for a SHIP recommendation
+  - Construction
+  - Pedestrians
+  - Cyclists
+  - Cut-ins
