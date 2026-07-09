@@ -1,0 +1,21 @@
+# Documentation snapshot of the A/A placebo arm's resolved config
+# (PLAN.md Section 5, D9). Source of truth is
+# src/e2egate/models/qwen_zeroshot.py's aa_replicate_config(); this
+# file is not read by any code.
+model_id: qwen_zs_bf16_rep
+role: aa_placebo   # identical model/config to qwen_zs_bf16, different seed
+description: >
+  The champion run repeated with a different seed. Real testing
+  (2026-07-05) found decoding is greedy and bit-identical across seeds
+  for this model/config, so this run is, in practice, a pipeline-
+  determinism check rather than a sampling-noise-floor measurement;
+  see qwen_zeroshot.py's module docstring and PLAN.md's Decision log.
+hf_model_id: Qwen/Qwen2.5-VL-3B-Instruct
+vram_budget_gb: 8
+quantization: none
+compute_dtype: bfloat16
+decoding: greedy
+seed: 12345   # differs from qwen_zs_bf16's seed=0 by construction
+max_new_tokens: 128
+cameras: [FRONT_LEFT, FRONT, FRONT_RIGHT]
+prompt_version: poutine-zs-v2

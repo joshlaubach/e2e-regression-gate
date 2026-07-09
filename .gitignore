@@ -1,9 +1,11 @@
 # Waymo license: no dataset redistribution. Raw data, caches, and weights
 # never enter version control; scripts/ reproduces them locally.
-data/
-weights/
-predictions/
-reports/
+# Leading slash matters: anchors to the repo root only, so this does not
+# also match src/e2egate/data/ (the source package, not raw data).
+/data/
+/weights/
+/predictions/
+/reports/
 *.tfrecord*
 *.ckpt
 *.safetensors

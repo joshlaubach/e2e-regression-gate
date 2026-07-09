@@ -16,22 +16,39 @@ help:
 	@echo "  test     Run the test suite (includes ASCII compliance)"
 
 demo:
-	@echo "NOT IMPLEMENTED YET (lands with Phase 3/4): gate + report on synthetic fixtures"
+	$(PY) scripts/run_demo.py
 
 data:
-	@echo "NOT IMPLEMENTED YET (Phase 1): will call scripts/download_data.sh"
+	bash scripts/download_data.sh
+	$(PY) scripts/distill_cache.py \
+		--shards data/raw_tmp/val_*.tfrecord-*-of-* \
+		--cache-dir data/cache \
+		--tag-map data/raw_tmp/val_sequence_name_to_scenario_cluster.json
+	$(PY) -c "import sys; sys.path.insert(0, 'src'); from pathlib import Path; \
+from e2egate.data import cache, datacard; \
+df = cache.read_index(Path('data/cache')); \
+datacard.write_data_card(df, Path('docs/data_card.md'), cache_root=Path('data/cache'))"
 
 predict:
-	@echo "NOT IMPLEMENTED YET (Phase 2)"
+	$(PY) scripts/run_predictions.py --model kinematic
+	$(PY) scripts/run_predictions.py --model qwen_zs_bf16
+	$(PY) scripts/run_predictions.py --model qwen_zs_bf16_rep
+	$(PY) scripts/run_predictions.py --model qwen_zs_int4
 
 score:
-	@echo "NOT IMPLEMENTED YET (Phase 3)"
+	$(PY) scripts/score_predictions.py --model all
 
 gate:
-	@echo "NOT IMPLEMENTED YET (Phase 3)"
+	$(PY) scripts/run_gate.py --control qwen_zs_bf16 --treatment qwen_zs_bf16_rep \
+		--out data/scores/gate_aa_placebo.csv
+	$(PY) scripts/run_gate.py --control qwen_zs_bf16 --treatment qwen_zs_int4 \
+		--out data/scores/gate_champion_vs_int4.csv
 
 report:
-	@echo "NOT IMPLEMENTED YET (Phase 4)"
+	$(PY) scripts/run_gate.py --control qwen_zs_bf16 --treatment qwen_zs_bf16_rep \
+		--out data/scores/gate_aa_placebo.csv --report-dir reports/aa_placebo --placebo
+	$(PY) scripts/run_gate.py --control qwen_zs_bf16 --treatment qwen_zs_int4 \
+		--out data/scores/gate_champion_vs_int4.csv --report-dir reports/champion_vs_int4
 
 test:
 	$(PY) -m pytest -q

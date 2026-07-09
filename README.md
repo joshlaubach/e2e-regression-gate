@@ -12,28 +12,70 @@ Self-driving companies constantly build new versions of their driving software. 
 
 The output is a one-page regression report a decision-maker can act on. It is the clinical trial, not the drug: invisible from outside the industry, but nothing ships without it.
 
+See [docs/writeup.md](docs/writeup.md) for the full technical writeup (the causal-inference framing, what's real versus a toy-scale stand-in, and the honest self-critique section), and [PLAN.md](PLAN.md) for the design doc, decision log, and risk register.
+
 ## Status
 
 | Phase | Deliverable | State |
 |---|---|---|
 | 0 | PLAN.md (design, verified facts, statistics spec) | Done |
-| 1 | Data pipeline: streamed ingest, eval cache, taxonomy, data card | In progress |
-| 2 | Model runs: kinematic floor, champion VLM, A/A replicate, quantized candidate | Pending |
-| 3 | RFS scoring + statistical regression gate + stats unit tests | Pending |
-| 4 | Regression report, technical writeup, self-critique | Pending |
+| 1 | Data pipeline: streamed ingest, eval cache, taxonomy, data card | Done |
+| 2 | Model runs: kinematic floor, champion VLM, A/A replicate, quantized candidate | Done |
+| 3 | RFS scoring + statistical regression gate + stats unit tests | Done |
+| 4 | Regression report, technical writeup, self-critique | Done |
 
-See [PLAN.md](PLAN.md) for the full design, decision log, and risk register.
+## Quickstart: see it work in 5 minutes (no Waymo registration needed)
+
+```
+uv venv
+uv pip install -e ".[dev]"
+make demo
+make test
+```
+
+(`make` is a Makefile wrapper around plain `python` calls -- see `Makefile`.
+On native Windows without `make` on PATH, run the two commands it wraps
+directly: `python scripts/run_demo.py` and `python -m pytest`. Everything
+here runs in the plain repo venv; no WSL2, no GPU, no Waymo registration.)
+
+`make demo` generates a small synthetic driving-scenario cache (no real Waymo data, no registration, no GPU), runs two synthetic model variants through the real RFS scoring code and the real statistical gate, and renders a full regression report -- verdict banner, per-bucket table, forest plot, score-distribution shift, A/A placebo section, power/MDE caveats -- to `examples/demo_report/`. A committed copy of that output is already sitting there if you just want to look without running anything.
+
+`make test` runs the full test suite (267 tests: schema/cache validation, the RFS metric cross-checked against Waymo's own implementation, and all 12 required statistical-calibration test categories -- Type-I error (including a boundary-null variant), CI coverage, exactness, correction correctness, decision-zone truth tables, covariate-adjustment sanity, A/A placebo behavior, degenerate-input handling, a golden end-to-end regression test, MDE calibration, the reliability-vs-quality decomposition, and the ship-recommendation policy).
+
+## The real-data path
+
+Everything above runs on synthetic fixtures. To reproduce this project's actual real-data run (479 real WOD-E2E validation scenarios, a real zero-shot vision-language model at full precision versus 4-bit quantized):
+
+1. Register at [waymo.com/open](https://waymo.com/open) and run `gcloud auth login`.
+2. `make data` -- streams and distills the real val split into a local eval cache (WSL2/Linux required for this step only; see PLAN.md Section 4 and Decision log D1-D2).
+3. `make predict` -- runs the four model variants (kinematic floor, champion, A/A replicate, quantized candidate); needs a CUDA GPU for the three VLM runs (Section 5).
+4. `make score` -- scores every prediction against the real RFS oracle (pure Python/numpy, no special environment needed -- Section 6.1, D15).
+5. `make gate` / `make report` -- runs the statistical gate and renders the full report to `reports/` (gitignored; this is real-data output, not committed).
+
+This project's own real run came back with a genuinely interesting result, written up in full in [docs/writeup.md](docs/writeup.md): a statistically real regression from quantization that is not (yet) provably larger than the tolerated margin, every individual scenario-type bucket honestly flagged as too small to resolve on its own, and -- surfaced by a second, deliberately simple check the gate runs on itself -- a regression that turns out to be almost entirely about the quantized model failing to produce a usable answer at all, not about worse driving quality once it does answer. Exactly the kind of finding a long-tail evaluation harness is supposed to surface, not hide.
+
+## Repo layout
+
+- `src/e2egate/data/` -- eval-cache ingest, the 11-cluster taxonomy, the synthetic fixture generator, the data card renderer.
+- `src/e2egate/models/` -- the shared prediction schema and the four Section-5 model runs.
+- `src/e2egate/eval/` -- the RFS metric (a vendored copy of Waymo's own scorer, plus a second implementation written from PLAN.md's formulas and cross-checked against it) and the scored-results schema.
+- `src/e2egate/gate/` -- the statistical machinery: percentile bootstrap, exact/Monte Carlo sign-flip permutation tests, Bonferroni correction, power/MDE honesty, regression adjustment, the reliability-vs-quality decomposition, and the SHIP/NO-SHIP/HOLD decision policy.
+- `src/e2egate/report/` -- renders the per-group verdict table, forest plot, and score-distribution plots into a markdown and a self-contained HTML report.
+- `notebooks/` -- one narrated, cell-by-cell walkthrough (data/taxonomy exploration through RFS scoring to the ship verdict) on top of the same synthetic fixtures `make demo` uses -- additive to the CLI path, not a replacement for it.
+- `docs/data_card.md`, `docs/writeup.md` -- what's in the eval cache, and the full technical writeup with the self-critique section.
+- `examples/demo_report/` -- a committed sample report built entirely from synthetic fixtures.
 
 ## Conventions
 
 - **ASCII only**: every markdown and code file contains only ASCII characters, enforced by `tests/test_ascii.py`.
 - **Math in KaTeX**: all mathematical notation uses `$...$` (inline) or `$$...$$` (display).
-- **Two Python environments**: `env-data` (Linux/WSL2, TensorFlow + official Waymo tooling) and `env-model` (PyTorch). Artifacts flow between them as parquet/JSON files.
-- **Nothing large in git**: raw data, caches, and model weights are gitignored and reproduced by `scripts/download_data.sh` and `scripts/download_weights.sh`.
+- **Two Python environments for the real-data path only**: `env-data` (Linux/WSL2, TensorFlow + official Waymo tooling, needed for Phase 1 ingest) and `env-model` (PyTorch, needed for the three VLM prediction runs). The RFS scorer and the entire statistical gate need neither -- they run in the plain repo venv. Artifacts flow between environments as parquet/JSON files.
+- **Nothing large in git**: raw data, caches, model weights, and real-data-derived reports are gitignored and reproduced via `scripts/`. Synthetic fixtures and their outputs (`examples/demo_report/`, `notebooks/`) are small and committed.
 
 ## License and attribution
 
-- **Code**: Apache-2.0 (see [LICENSE](LICENSE)). The license covers only the code in this repository.
+- **Code**: Apache-2.0 (see [LICENSE](LICENSE)). The license covers only the code in this repository. `src/e2egate/eval/_vendor/rater_feedback_utils.py` is a vendored, unmodified copy of Waymo's own Apache-2.0-licensed RFS scoring code (see its file header and PLAN.md D15 for why it's vendored rather than imported from pip).
 - **Data**: this project uses the Waymo Open Dataset for End-to-End Driving (WOD-E2E), which is licensed by Waymo for **non-commercial use only** and requires registration at [waymo.com/open](https://waymo.com/open). **No dataset content (frames, images, labels) and no model weights are redistributed in this repository.** All published numbers are aggregate benchmark results.
-- This work was made using the Waymo Open Dataset, provided by Waymo LLC under the Waymo Dataset License Agreement for Non-Commercial Use, available at [waymo.com/open/terms](https://waymo.com/open/terms/).
+- **Evaluated model**: the champion/candidate model is Qwen2.5-VL-3B-Instruct, released under Alibaba's Qwen Research License Agreement (non-commercial use only, not Apache-2.0 -- the similarly-named 7B model in the same family is Apache-2.0, which this project does not use). No model weights are redistributed here; `scripts/run_predictions.py` pulls them directly from Hugging Face.
+- This work was made using the Waymo Open Dataset, provided by Waymo LLC under the Waymo Dataset License Agreement for Non-Commercial Use, available at [waymo.com/open/terms](https://waymo.com/open/terms/), and your access and use of such work are governed by the terms and conditions therein.
 - This project is independent research / personal experimentation and is not affiliated with or endorsed by Waymo.

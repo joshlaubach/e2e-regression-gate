@@ -1,0 +1,23 @@
+# Documentation snapshot of the candidate run's resolved config
+# (PLAN.md Section 5, D5). Source of truth is
+# src/e2egate/models/qwen_zeroshot.py's candidate_int4_config(); this
+# file is not read by any code.
+model_id: qwen_zs_int4
+role: candidate   # "proposed latency optimization"
+description: >
+  Same model and prompt as qwen_zs_bf16, NF4/INT4-quantized via
+  bitsandbytes. The gate's actual subject in Phase 3: does
+  quantization regress long-tail buckets even when the overall mean
+  looks fine.
+hf_model_id: Qwen/Qwen2.5-VL-3B-Instruct
+vram_budget_gb: 3
+vram_observed_gb: 2.4   # measured 2026-07-05, RTX 5080 Laptop, sm_120 (peak 3.3GB)
+quantization: nf4
+quantization_backend: bitsandbytes
+double_quant: true
+compute_dtype: bfloat16   # de-quantized compute dtype
+decoding: greedy
+seed: 0
+max_new_tokens: 128
+cameras: [FRONT_LEFT, FRONT, FRONT_RIGHT]
+prompt_version: poutine-zs-v2
