@@ -1,6 +1,14 @@
 # The gate, not the driver: building a regression-benchmarking harness for end-to-end driving models
 
-*A technical writeup for readers who care whether the statistics are actually defensible, not just whether the demo runs.*
+*A technical writeup for readers who care whether the statistics are actually defensible, not just whether the demo runs. Start with the plain-language summary below for the short version; the rest of the document is the full technical case.*
+
+## In plain language
+
+Self-driving companies constantly build new versions of their driving software. A new version can look better on average while being worse in exactly the rare situations that matter (a construction zone, a pedestrian stepping out from behind a truck, an aggressive cut-in), because rare situations barely move an average. This project builds the examiner, not the driver: it takes two versions of a driving model, runs both on the same set of genuinely hard, expert-graded real driving situations, and for each type of situation renders an honest verdict: safe to ship, not safe to ship, or not enough evidence yet to say.
+
+Run for real on 479 real Waymo situations, the verdict came back HOLD: not cleared to ship yet. A real, statistically significant drop showed up when the current version was compared against a cheaper, compressed version of itself. Digging into why turned out to be the actual finding of the project: the drop was almost entirely the compressed version failing to produce a usable answer at all (86 times out of 479, versus 12 times for the current version), not the compressed version driving worse whenever it did answer. That distinction matters, since it points an engineering team toward a reliability fix rather than a driving-quality fix, and a process that only reported the average score would never have caught it. Every individual situation type also came back honestly flagged as needing more real-world examples before a confident yes or no is possible there, which is itself a headline finding: rare situations are hard to gather enough evidence about, and a process willing to admit that plainly is more trustworthy than one that always sounds certain.
+
+What follows is the technical version of that same story: why this is built as a paired comparison rather than an ordinary benchmark, exactly which statistical tools were used and why each is the simplest one that still supports an honest verdict, the real numbers behind the finding above, and a closing section listing everything a genuinely skeptical reviewer should push back on, written before anyone else could ask.
 
 ## The problem this project mirrors
 
