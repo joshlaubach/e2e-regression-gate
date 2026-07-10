@@ -24,20 +24,7 @@ Stacking both arms into a two-period panel makes this algebraically identical to
 
 One causal wrinkle worth being honest about is contamination. A published model that was fine-tuned or RL-trained may have seen some of these 479 scenarios during its own development (Poutine's GRPO stage used fewer than 500 preference-labeled val frames, for instance), which inflates absolute scores for such models. It does not affect the champion-vs-candidate comparison this gate actually makes, because both arms here are the same base weights (see below) and share whatever contamination exists. It's a back-door path into the outcome that closes once the only interest is a difference between two variants of the same lineage, though it does not close for an absolute claim like "this model beats the physics floor by two points," which the report flags with that caveat separately.
 
-What was deliberately not used, and why:
-
-| Method | Used? | Why / why not |
-|---|---|---|
-| Potential outcomes / treatment effects | Yes, core | $d_i$ is directly observed per scenario; the whole gate is built on ATE and per-bucket CATEs. |
-| Paired / within-unit A-B test | Yes, core | Every scenario gets both arms; an A/A placebo arm (below) checks the pipeline's own calibration. |
-| Fixed effects | Yes | Scenario FE is exactly what pairing absorbs, stated as an explicit algebraic equivalence, not just an analogy. |
-| Regression adjustment | Yes, secondary | Speed and routing command as pre-treatment covariates, reported alongside the primary estimate, never replacing it. |
-| Simulation | Yes | Type-I calibration, CI coverage, and power/MDE curves are all validated by simulation before being trusted on real data. |
-| Matching | No | Nothing to match on: every unit gets both arms by construction, so there's no selection into treatment to correct for. |
-| Differences-in-differences | No | Degenerate here: the counterfactual is observed directly, so there's no need for a control group or a parallel-trends assumption. |
-| Event studies | No | No adoption timeline or staggered rollout exists in this design. |
-| Instrumental variables | No | Assignment, which model scores which scenario, is deterministic and exogenous by construction, so there's no endogeneity to instrument for. |
-| Regression discontinuity | No | The RFS trust-region boundary is a property of the metric, not an assignment rule; there's no threshold-based treatment assignment anywhere in this design. |
+The causal-inference toolbox this project draws from is small. Potential outcomes and treatment effects are the core of it: $d_i$ is observed directly per scenario, and the whole gate is built on the ATE and its per-bucket CATEs. The paired, within-unit A/B design is what makes that direct observation possible: every scenario gets both arms, and the A/A placebo arm described below checks the pipeline's own calibration. Fixed effects enter as the algebraic equivalence already noted above, not as a separate technique layered on top. Regression adjustment plays a secondary role: speed and routing command as pre-treatment covariates, reported next to the primary estimate rather than replacing it. Simulation underwrites all of it: Type-I error calibration, confidence-interval coverage, and the power/MDE curves are all validated by simulation before being trusted on real data.
 
 ## The models: what's real, what's a stand-in, and why
 

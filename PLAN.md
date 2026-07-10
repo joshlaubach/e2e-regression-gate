@@ -193,21 +193,7 @@ graph LR
 
 There is no back-door path from $D$ to $Y$ in this design: assignment is deterministic and shares no common cause with the outcome. The DAG documents the threat pairing removes. Had the two models been scored on different scenario sets, scenario $S$, a common cause of latent difficulty and rater labels, would have differed across arms and confounded the comparison; pairing holds $S$ fixed by construction. The contamination path $C \rightarrow D$ inflates absolute scores of published models, since they saw val during development, but is shared by both arms of the quantization comparison, so it cancels in $d_i$. It does not cancel for absolute claims like "the champion model beats the kinematic floor by 2 points," which the report flags accordingly.
 
-The causal-inference toolbox this project draws from, also reproduced in the writeup:
-
-| Method | Used? | Where or why not |
-|---|---|---|
-| Treatment effects (potential outcomes) | Yes, core | $d_i$ observed per unit; ATE and per-bucket CATEs are the gate's estimands. |
-| A/B testing | Yes, core | Paired within-unit A/B; non-inferiority margin; family-wise error control; A/A placebo run (Section 6.5). |
-| Fixed effects | Yes | Scenario FE absorbed by pairing; equivalence stated and tested above. |
-| Regression | Yes | FE-equivalent estimator; regression-adjusted robustness estimator on pre-treatment covariates (Section 6.3). |
-| Causal diagrams (DAG) | Yes | Identification argument plus contamination path, in the data card and writeup. |
-| Simulation | Yes | Monte Carlo Type-I calibration, bootstrap coverage checks, power/MDE calibration, synthetic oracle study (Section 6.7). |
-| Matching | No | No selection into treatment: every unit receives both arms, so there is nothing to match on. The nearest real concern is differential parse-failure rates (missingness), handled by scoring failures at the floor rather than dropping them, decomposed explicitly in Section 6.2. |
-| Differences-in-differences | No | Degenerate here: within-unit differencing with an observed counterfactual needs no control group and no parallel-trends assumption. Noted as a connection, not claimed as the method. |
-| Event studies | No | No adoption timeline or staggered rollout. The RFS-by-horizon (3s vs 5s) effect plot is superficially similar but is not an event study and will not be labeled one. |
-| Instrumental variables | No | Treatment assignment is deterministic and set by the project, so there is nothing to instrument for. Would only arise for observational questions, such as whether construction causes low scores, where scenario tags are not under the project's control; out of scope. |
-| Regression discontinuity | No | No threshold-based assignment mechanism. The RFS trust-region boundary is metric structure, not an assignment rule. |
+The causal-inference toolbox this project draws from, condensed to prose in the writeup: treatment effects and potential outcomes are the core, $d_i$ observed per unit, with the ATE and per-bucket CATEs as the gate's estimands. A/B testing is the paired, within-unit design itself: a non-inferiority margin, family-wise error control, and an A/A placebo run (Section 6.5). Fixed effects are the scenario FE that pairing absorbs, the equivalence stated and tested above. Regression shows up twice, as the FE-equivalent estimator itself and as the regression-adjusted robustness estimator on pre-treatment covariates (Section 6.3). The causal diagram is the identification argument plus the contamination path, in the data card and writeup. Simulation covers the Monte Carlo Type-I calibration, the bootstrap coverage checks, the power/MDE calibration, and the synthetic oracle study (Section 6.7).
 
 ### 6.1 RFS scoring
 
