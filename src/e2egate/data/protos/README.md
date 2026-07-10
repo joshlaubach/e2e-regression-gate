@@ -73,12 +73,12 @@ a schema):
   derived in `distill_cache.py` as the velocity vector's direction
   (`atan2(vel_y, vel_x)`), which is a fine proxy at real driving speeds
   but is noisy or arbitrary when the ego is nearly stopped (velocity near
-  zero in every direction) -- a common situation in this dataset (e.g.
+  zero in every direction), a common situation in this dataset (e.g.
   waiting at an intersection, yielding to a pedestrian). **RESOLVED**:
   the `kinematic` floor baseline (PLAN.md Section 5, R11) is the one
   model that reads `heading_rad`, and it guards against this explicitly
   (holds the last heading computed at a speed above a small threshold
-  rather than trusting a near-zero-speed `atan2` -- see
+  rather than trusting a near-zero-speed `atan2`: see
   `src/e2egate/models/kinematic.py`).
 - `E2EDFrame.intent` (`EgoIntent.Intent` enum: `UNKNOWN`, `GO_STRAIGHT`,
   `GO_LEFT`, `GO_RIGHT`): the routing command.

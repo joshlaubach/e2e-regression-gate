@@ -12,7 +12,7 @@ plus a deterministic ship recommendation.
 One judgment call PLAN.md Section 6.2 leaves slightly open, documented
 in place rather than silently resolved: ship-recommendation HOLD's
 "blocking groups" are Overall (if not PASS) plus any safety-critical
-bucket that is not PASS -- which includes NO-TEST safety-critical
+bucket that is not PASS, which includes NO-TEST safety-critical
 buckets, not only INCONCLUSIVE ones. PLAN.md's prose says "list the
 blocking INCONCLUSIVE groups", but the SHIP rule itself requires every
 safety-critical bucket to PASS; a safety-critical bucket that landed
@@ -70,7 +70,7 @@ def compute_paired_diffs(
     Raises ValueError, naming the offending scenario_ids, if the two
     frames do not share the exact same scenario_id set, if either frame
     has duplicate scenario_ids, or if the two frames disagree about a
-    shared scenario's cluster -- silently dropping mismatched rows would
+    shared scenario's cluster. Silently dropping mismatched rows would
     quietly change which scenarios feed the gate, which is exactly the
     kind of error a ship gate must never hide.
     """
@@ -91,7 +91,7 @@ def compute_paired_diffs(
         only_control = sorted(control_ids - treatment_ids)
         only_treatment = sorted(treatment_ids - control_ids)
         raise ValueError(
-            "control_df and treatment_df do not share the same scenario_id set -- "
+            "control_df and treatment_df do not share the same scenario_id set: "
             f"{len(only_control)} scenario(s) only in control (e.g. {only_control[:5]}), "
             f"{len(only_treatment)} scenario(s) only in treatment (e.g. {only_treatment[:5]}). "
             "Both models must be scored on the identical scenario set for a paired gate; "
@@ -110,7 +110,7 @@ def compute_paired_diffs(
     if bad_cluster:
         raise ValueError(
             "control_df and treatment_df disagree about the cluster for shared "
-            f"scenario_id(s): {sorted(bad_cluster)[:10]} -- both models must be scored "
+            f"scenario_id(s): {sorted(bad_cluster)[:10]}. Both models must be scored "
             "against the same scenario metadata."
         )
 
@@ -145,7 +145,7 @@ def failure_transition_summary(
     each scenario's parse status under both models, restricts the mean
     paired difference to scenarios both models parsed, and runs an
     exact two-sided binomial test on the discordant pairs (scenarios
-    where exactly one model failed) against a fair coin -- if
+    where exactly one model failed) against a fair coin: if
     quantization had no effect on reliability, which model happens to
     fail on a given scenario is a coin flip.
 
@@ -154,7 +154,7 @@ def failure_transition_summary(
     model it is), so restricting to it is a selection, not an
     identification strategy, and this function computes no verdict. It
     is deliberately not part of `run_gate`'s per-group table or the
-    ship recommendation -- e2egate.report.render calls it separately,
+    ship recommendation: e2egate.report.render calls it separately,
     once, for the report's own diagnostic section.
     """
     diffs = compute_paired_diffs(control_df, treatment_df)

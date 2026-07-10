@@ -1,7 +1,7 @@
 # Documentation snapshot of the kinematic floor baseline's resolved
 # config (PLAN.md Section 5). Source of truth is
 # src/e2egate/models/kinematic.py's config_dict(); this file is not
-# read by any code -- it exists so a human skimming configs/ can see
+# read by any code. It exists so a human skimming configs/ can see
 # all four runs' shapes side by side without reading four .py files.
 model_id: kinematic
 role: floor_baseline

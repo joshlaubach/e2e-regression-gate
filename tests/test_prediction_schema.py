@@ -199,7 +199,7 @@ def test_validate_predictions_catches_success_row_with_wrong_waypoint_count():
         model_id="kinematic",
         model_config_hash="hash1",
         seed=0,
-        waypoints=_make_waypoints(n=5),  # not 20 -- and not a failure row
+        waypoints=_make_waypoints(n=5),  # not 20, and not a failure row
         inference_ms=1.0,
         failure_flag=False,
         raw_text="",

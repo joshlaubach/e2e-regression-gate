@@ -26,7 +26,7 @@ def test_lookup_raw_cluster_tag_confirmed_real_schema():
     # scenario_id is the FULL context.name (with its "-NNN" suffix);
     # tag_map is keyed by the bare sequence_name (no suffix). Confirmed
     # 2026-07-05 by opening the real file: entries are one level more
-    # nested than originally assumed -- {sequence_name:
+    # nested than originally assumed. The real shape is {sequence_name:
     # {"scenario_cluster": raw_tag}}, not a flat {sequence_name: raw_tag}
     # map.
     tag_map = {"scn-0001": {"scenario_cluster": "Interections"}}
@@ -78,7 +78,7 @@ def test_lookup_raw_cluster_tag_end_to_end_with_taxonomy_normalization():
 # exactly one rated frame, one (bff795a5...cccb0175) genuinely has two
 # independently-rated frames (different ego state and future
 # trajectory, both real scenarios), and one (f154a9a5...9bbfa1a41) has
-# an explicit -1.0 sentinel score on every candidate frame -- Waymo
+# an explicit -1.0 sentinel score on every candidate frame. Waymo
 # deliberately never rated it, a documented exclusion (PLAN.md D12),
 # not a bug. scenario_id is therefore the full context.name (frame-
 # unique), never the bare sequence_name, so the two-rated-frame case is

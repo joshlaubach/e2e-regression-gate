@@ -82,7 +82,7 @@ def test_synthetic_cache_passes_index_validation(tmp_path):
 
 def test_synthetic_ego_history_includes_stationary_scenarios(tmp_path):
     # _STATIONARY_PROB > 0, so a reasonably large synthetic batch should
-    # include at least one scenario with speed 0 at t=0 -- this is the
+    # include at least one scenario with speed 0 at t=0. This is the
     # exact condition that makes R11 (heading degeneracy) reachable.
     df = synthetic.generate_synthetic_cache_total(tmp_path, total_n=110, seed=0)
     assert (df["ego_speed_mps"] == 0.0).any()

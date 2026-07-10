@@ -1,5 +1,5 @@
 """Regression-adjusted robustness estimate (PLAN.md Section 6.3),
-reported alongside -- never blended into -- the primary bootstrapped
+reported alongside (never blended into) the primary bootstrapped
 estimate:
 
     d_i = mu_k + beta^T (x_i - xbar) + eps_i
@@ -12,7 +12,7 @@ glance: because the covariates are mean-centered *within this exact
 sample*, the fitted intercept is algebraically identical to plain
 mean(d), for any beta (the OLS normal equations force the residuals to
 average to zero, and the covariate columns already average to zero by
-construction). This is not a bug -- it is the textbook property of
+construction). This is not a bug. It is the textbook property of
 regression adjustment on pre-treatment covariates: adjustment leaves the
 point estimate unchanged and only explains some of its variance when the
 covariates are prognostic. The value of this module is entirely in
@@ -81,7 +81,7 @@ def covariate_adjusted_estimate(
     same order (decisions.py is responsible for that alignment; this
     function does not reorder by scenario_id). Never raises for
     ordinary degenerate inputs (constant speed, a single routing
-    command, too few scenarios) -- returns `available=False` with a
+    command, too few scenarios). Returns `available=False` with a
     human-readable `reason` instead.
     """
     d = np.asarray(d, dtype=float)

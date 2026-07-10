@@ -47,7 +47,7 @@ groups show an x marker instead of an interval, since no test was run.</p>
 <p class="caption">Overall (all scenarios) RFS distribution for both models: a histogram of the
 raw scores and a boxplot of their spread, side by side.</p>
 
-<h2>A/A placebo</h2><div class="aa-box"><p>An A/A placebo run compares the champion model against a second copy of itself (same weights, a different run-level seed) instead of a real candidate. Because both arms are the same model, the true effect is zero by construction in every group -- this section checks that the gate's own machinery reports that honestly, rather than manufacturing a false regression out of noise.</p><ul><li>Largest observed absolute mean difference across tested groups: 0.000 RFS points.</li><li>Widest confidence interval across tested groups: 0.000 RFS points.</li><li>Verdict counts: PASS=11, NO-TEST=1</li><li>Any FAIL verdicts: none, as expected.</li></ul></div>
+<h2>A/A placebo</h2><div class="aa-box"><p>An A/A placebo run compares the champion model against a second copy of itself (same weights, a different run-level seed) instead of a real candidate. Because both arms are the same model, the true effect is zero by construction in every group; this section checks that the gate's own machinery reports that honestly, rather than manufacturing a false regression out of noise.</p><ul><li>Largest observed absolute mean difference across tested groups: 0.000 RFS points.</li><li>Widest confidence interval across tested groups: 0.000 RFS points.</li><li>Verdict counts: PASS=11, NO-TEST=1</li><li>Any FAIL verdicts: none, as expected.</li></ul></div>
 
 <h2>Regression adjustment</h2>
 <p>The verdict above always comes from the primary (unadjusted) confidence interval. The

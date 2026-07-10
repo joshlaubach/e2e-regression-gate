@@ -1,6 +1,6 @@
 """Bucket grouping for the gate (PLAN.md Section 6.2): the decision
-family is fixed at m=12 groups always -- "Overall" plus all 11 canonical
-`taxonomy.CLUSTERS` -- regardless of which groups happen to clear
+family is fixed at m=12 groups always: "Overall" plus all 11 canonical
+`taxonomy.CLUSTERS`, regardless of which groups happen to clear
 `n_min` in a given run. This module only defines group membership; the
 n_min/NO-TEST decision itself belongs to `e2egate.gate.decisions`.
 """

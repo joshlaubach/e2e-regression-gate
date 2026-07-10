@@ -171,7 +171,7 @@ class EgoHistory:
     @property
     def speed_at_t0_mps(self) -> float:
         """Speed at the decision timestamp: the last history step (t=0
-        is, by construction, always the final element -- see
+        is, by construction, always the final element. See
         distill_cache.py / synthetic.py, both of which order steps
         earliest-first)."""
         if not self.steps:

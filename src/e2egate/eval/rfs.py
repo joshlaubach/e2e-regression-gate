@@ -1,7 +1,7 @@
 """A second implementation of the Rater Feedback Score (PLAN.md Section
 6.1, D15), written from the formulas in PLAN.md Section 1 and
 cross-checked against the vendored oracle's real behavior
-(test_rfs.py), not copied from it -- so agreement between this module
+(test_rfs.py), not copied from it, so agreement between this module
 and rfs_official.py is a genuine check, not two copies of the same bug.
 If they ever disagree, the vendored oracle wins and this module gets
 fixed (PLAN.md Section 6.1).
@@ -28,7 +28,7 @@ prediction that is NOT fully within any single rater's trust region at
 *both* 3s and 5s simultaneously. A prediction that IS fully within some
 rater's trust region keeps its true weighted score even if that rater
 gave a low label (e.g. a rater might legitimately score one of their
-own acceptable trajectories a 2/10) -- it is not floored up to 4 just
+own acceptable trajectories a 2/10). It is not floored up to 4 just
 because a nearby rater trajectory exists. This module reproduces that
 exact gating, not the naive unconditional floor.
 """
@@ -118,7 +118,7 @@ def score(
     `predicted_waypoints` and every rater trajectory's waypoints must
     each have at least enough steps to cover t=5s at the schema.py /
     cache.py convention (0.25s spacing). Never call this for a
-    failure_flag=True prediction (empty waypoints) -- see
+    failure_flag=True prediction (empty waypoints): see
     rfs_official.FAILURE_RFS / schema.py's failure contract; the floor
     for those rows is a data-contract policy, not something this
     geometric scorer can compute.

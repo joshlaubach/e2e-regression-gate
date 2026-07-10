@@ -1,9 +1,9 @@
 """Deterministic (seeded) synthetic WOD-E2E scenario generator.
 
-Produces valid eval-cache entries -- plausible ego histories (varied
+Produces valid eval-cache entries: plausible ego histories (varied
 speeds including stationary), all 11 taxonomy clusters represented with
 configurable counts, 3 rater trajectories with integer-ish [0, 10]
-scores, and tiny random bytes standing in for JPEGs -- WITHOUT any real
+scores, and tiny random bytes standing in for JPEGs, WITHOUT any real
 Waymo data. Every scenario this module writes is marked
 cache_version="synthetic-v1" so downstream consumers (datacard.py's
 banner, any human reading meta.json) can never mistake it for real data.
@@ -19,7 +19,7 @@ The kinematic rollout used to build ego histories and the future ground
 truth trajectory is a simple constant-speed / constant-yaw-rate model
 with small per-step noise. It is designed to be *plausible* (smooth,
 varied, internally consistent) for exercising the pipeline, not to be a
-physically faithful driving simulator -- that fidelity bar belongs to
+physically faithful driving simulator. That fidelity bar belongs to
 real data, not to test fixtures.
 """
 
@@ -70,7 +70,7 @@ def _rollout_past(
     rng: np.random.Generator, speed0: float, yaw_rate: float, stationary: bool
 ) -> list[cache.EgoStep]:
     """16 steps, earliest-first, ending exactly at (x=0, y=0, heading=0,
-    speed=speed0) at t=0 -- the ego-frame-at-t0 convention (see cache.py
+    speed=speed0) at t=0, the ego-frame-at-t0 convention (see cache.py
     EgoStep doc and PLAN.md risk R4 on coordinate-frame semantics).
 
     The anchor step (t=0) stores speed0 exactly (no noise), matching the

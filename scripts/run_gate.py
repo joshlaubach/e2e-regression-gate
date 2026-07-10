@@ -16,13 +16,13 @@ Usage examples:
 
 Reads `--scores-dir/<model_id>.parquet` (from scripts/score_predictions.py)
 and `--cache-dir/index.parquet` (for the speed/routing covariates used by
-the Section 6.3 adjustment). Pure numpy/pandas/scipy -- no GPU, no TF, no
+the Section 6.3 adjustment). Pure numpy/pandas/scipy: no GPU, no TF, no
 waymo_open_dataset needed.
 
 `--report-dir`, if given, also renders the full PLAN.md Section 7 report
 (report.md/report.html/plots) into that directory via
 e2egate.report.render, from the exact same scored frames and gate
-result already computed above -- no re-reading, no re-scoring.
+result already computed above: no re-reading, no re-scoring.
 """
 
 from __future__ import annotations

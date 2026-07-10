@@ -18,14 +18,14 @@ columns in `PREDICTION_COLUMNS` order:
 **Failure contract** (PLAN.md Section 5: "a gate that drops failures is
 lying"): every scenario_id in the eval cache gets exactly one row in
 every run's parquet, even on failure. On failure, `waypoints_json` is
-the empty list "[]" -- this module never fabricates plausible-looking
+the empty list "[]". This module never fabricates plausible-looking
 coordinates for a prediction the model did not actually make. Phase 3's
 RFS scorer is expected to treat an empty-waypoints, failure_flag=True
 row as automatically earning the RFS floor (PLAN.md Section 1's
 $\\mathrm{RFS} \\ge 4$ floor) rather than computing a geometric deviation
 against nothing. On success, `waypoints_json` holds exactly
 `FUTURE_STEPS` (20) waypoints at `FUTURE_STEP_S` (0.25s) spacing,
-covering t in (0, 5s] -- the same convention as
+covering t in (0, 5s], the same convention as
 `e2egate.data.cache.GroundTruthTrajectory`.
 """
 
@@ -146,7 +146,7 @@ def waypoints_from_json(raw: str) -> tuple[Waypoint, ...]:
 
 @dataclass(frozen=True)
 class PredictionRow:
-    """One scenario's prediction from one model run. Plain container --
+    """One scenario's prediction from one model run. Plain container:
     see validate_predictions for the actual contract checks, mirroring
     e2egate.data.index's build/validate split."""
 
@@ -183,7 +183,7 @@ def failure_row(
     """Build a failure-contract row: empty waypoints, failure_flag=True.
     `raw_text` should still capture whatever the model actually returned
     (even if malformed), for post-hoc failure-mode analysis (PLAN.md
-    Section 6.0's differential-failure-rate note) -- never blank it out."""
+    Section 6.0's differential-failure-rate note); never blank it out."""
     return PredictionRow(
         scenario_id=scenario_id,
         model_id=model_id,

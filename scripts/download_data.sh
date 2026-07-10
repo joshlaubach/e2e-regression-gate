@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# download_data.sh -- streamed WOD-E2E val-split ingest (PLAN.md Section 4,
+# download_data.sh: streamed WOD-E2E val-split ingest (PLAN.md Section 4,
 # item 1; decision D1: stream-and-distill, <=60GB peak disk).
 #
 # Runs in WSL2 Ubuntu per PLAN.md decision D2; this is bash, not
@@ -16,7 +16,7 @@
 #      (https://cloud.google.com/sdk/docs/install#linux), then run
 #      `gcloud auth login`.
 #   3. Export WOD_E2E_GCS_BUCKET to the real bucket path shown at
-#      https://waymo.com/open/data/e2e after registration -- this
+#      https://waymo.com/open/data/e2e after registration. This
 #      script deliberately never hardcodes or guesses a bucket URL.
 #   4. `uv pip install -e '.[data]' --python env-data/bin/python` inside
 #      WSL2 (PLAN.md decision D6), and run this script with that
@@ -29,7 +29,7 @@
 # Confirmed 2026-07-05 (post-registration bucket browse): the real
 # bucket for this data is gs://waymo_open_dataset_end_to_end_camera_v_1_0_0,
 # val shards are named val_<digits>.tfrecord-NNNNN-of-00093 (93 total),
-# and the bucket also ships val_sequence_name_to_scenario_cluster.json --
+# and the bucket also ships val_sequence_name_to_scenario_cluster.json:
 # this is the answer to PLAN.md D10/R10 (the scenario-cluster tag
 # delivery mechanism that no public source documented). Still not
 # hardcoded as the WOD_E2E_GCS_BUCKET default below, on purpose: confirm
@@ -77,7 +77,7 @@ MANIFEST_PATH="${MANIFEST_PATH:-data/manifest.json}"
 WOD_E2E_VAL_GLOB="${WOD_E2E_VAL_GLOB:-val_*.tfrecord-*-of-*}"
 
 # CONFIRMED 2026-07-05: the same bucket also ships
-# val_sequence_name_to_scenario_cluster.json -- this is the answer to the
+# val_sequence_name_to_scenario_cluster.json: this is the answer to the
 # scenario-cluster-tag delivery gap (PLAN.md D10/R10). It is NOT matched
 # by WOD_E2E_VAL_GLOB (deliberately; it is not a shard) and must be
 # downloaded separately, once, and passed to distill_cache.py via
@@ -88,7 +88,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISTILL_PY="${SCRIPT_DIR}/distill_cache.py"
 
 # ---------------------------------------------------------------------------
-# Prerequisite checks -- fail loudly, with instructions, rather than
+# Prerequisite checks: fail loudly, with instructions, rather than
 # proceeding on a guess about the environment or the bucket.
 # ---------------------------------------------------------------------------
 

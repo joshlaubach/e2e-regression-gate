@@ -11,13 +11,13 @@ Usage examples:
 
 `kinematic` runs anywhere (pure Python/numpy, CPU-only, no extra
 install). The three `qwen_zs_*` models need the "model" extra (torch +
-transformers + bitsandbytes on a CUDA GPU; see pyproject.toml) --
+transformers + bitsandbytes on a CUDA GPU; see pyproject.toml);
 verified on this project's hardware inside a WSL2 env-model venv, not
 plain Windows Python (see PLAN.md's Decision log for why).
 
 Writes one parquet per model to --out-dir (default data/predictions/,
 gitignored) and prints a small operational summary (failure rate,
-inference-time stats) -- no RFS/gate logic; that is Phase 3's job.
+inference-time stats): no RFS/gate logic; that is Phase 3's job.
 """
 
 from __future__ import annotations

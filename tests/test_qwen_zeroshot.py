@@ -3,7 +3,7 @@ src/e2egate/models/qwen_zeroshot.py: prompt construction, output
 parsing, and cubic-spline upsampling (PLAN.md Section 5).
 
 Deliberately does NOT import QwenZeroShotRunner's model-loading path
-(torch/transformers/bitsandbytes) -- this file must be collectible and
+(torch/transformers/bitsandbytes): this file must be collectible and
 runnable in the plain dev venv (no "model" extra installed), matching
 the module's own env-model/env-data-style import split.
 """

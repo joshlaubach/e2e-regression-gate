@@ -71,7 +71,7 @@ FUTURE_STEP_S = 0.25
 # "t = (-4s, 0] past history states at 4Hz" (an open-closed interval);
 # at a 0.25s step that is 16 samples (-3.75, -3.50, ..., 0.00), matching
 # the tutorial's own use of `data.past_states.vel_x[-1]` as "the current
-# velocity" (i.e. the last past sample IS the t=0 sample -- confirms the
+# velocity" (i.e. the last past sample IS the t=0 sample, which confirms the
 # interval is closed on the t=0 end). Confirmed on the real val split
 # 2026-07-05: _assert_step_count below checks this against every real
 # record parsed and never fired on any of the 479 real scenarios.
@@ -112,7 +112,7 @@ def _lazy_import_waymo():
             "Real-shard distillation requires the "
             "'waymo-open-dataset-tf-2-12-0' package, which is not "
             "installed (and is Linux-only; it cannot be installed on "
-            "Windows Python -- see PLAN.md decisions D2/D6). Set up "
+            "Windows Python; see PLAN.md decisions D2/D6). Set up "
             "env-data inside WSL2 Ubuntu:\n"
             "  uv venv env-data --python 3.10\n"
             "  uv pip install -e '.[data]' --python env-data/bin/python\n"
@@ -146,7 +146,7 @@ def _assert_step_count(field_name: str, actual: int, expected: int, scenario_id:
             f"{expected} steps (see the step-count derivation comment "
             f"near EXPECTED_PAST_STEPS/EXPECTED_FUTURE_STEPS at the top of "
             f"scripts/distill_cache.py), but this record has {actual}. "
-            f"Real data disagrees with a derived assumption here -- do "
+            f"Real data disagrees with a derived assumption here: do "
             f"not silently truncate or pad; fix the offset derivation "
             f"instead of ignoring this."
         )
@@ -162,7 +162,7 @@ def _ego_history_from_past_states(past_states, routing_command: str, scenario_id
         t_offset_s = round(-PAST_STEP_S * (n - 1 - i), 2)
         vx = float(past_states.vel_x[i])
         vy = float(past_states.vel_y[i])
-        # heading_rad is NOT a native proto field -- there is no heading
+        # heading_rad is NOT a native proto field: there is no heading
         # field anywhere in EgoTrajectoryStates. Derived here as the
         # velocity vector's direction, atan2(vel_y, vel_x): the standard
         # "heading = direction of travel" convention. See
@@ -234,7 +234,7 @@ def _rater_trajectories_from_preference(preference_trajectories, scenario_id: st
         raise RuntimeError(
             f"scenario={scenario_id} field=preference_trajectories: found "
             f"{len(trajs)} valid rater trajectories; the proto documents "
-            f"'up to 3'. Not silently truncating -- investigate."
+            f"'up to 3'. Not silently truncating; investigate."
         )
     return tuple(trajs)
 
@@ -254,10 +254,10 @@ def _frame_has_valid_rater_trajectory(e2ed_frame) -> bool:
     (`bff795a5...cccb0175`) genuinely has two independently-rated frames
     (different ego state and future trajectory, both real), and one
     (`f154a9a5...9bbfa1a41`) has an explicit -1.0 sentinel score on
-    every one of its ~100+ candidate frames -- i.e. Waymo deliberately
+    every one of its ~100+ candidate frames: i.e. Waymo deliberately
     never rated it at all, not a gap in this scan. That last one is a
     documented exclusion (PLAN.md D12), not a bug. All non-rated frames
-    are skipped here, not treated as additional scenarios -- otherwise
+    are skipped here, not treated as additional scenarios. Otherwise
     "scenario_id" would explode from ~479 to tens of thousands of
     frames, and PLAN.md's entire statistical design (D3: ~479 units)
     would be wrong.
@@ -283,7 +283,7 @@ def _lookup_raw_cluster_tag(tag_map: Optional[dict], scenario_id: str) -> str:
     """Look up scenario_id's raw cluster tag string in tag_map.
 
     `scenario_id` here is the FULL context.name (e.g.
-    "bff795a...cccb0175-203"), not the bare sequence_name -- see
+    "bff795a...cccb0175-203"), not the bare sequence_name; see
     `extract_scenario_from_frame`'s docstring for why (confirmed
     2026-07-05: one real sequence has two independently-rated frames,
     both real scenarios, so scenario_id must stay frame-unique). The
@@ -292,10 +292,10 @@ def _lookup_raw_cluster_tag(tag_map: Optional[dict], scenario_id: str) -> str:
 
     Confirmed real schema (2026-07-05, from actually opening the real
     `val_sequence_name_to_scenario_cluster.json`): one level more nested
-    than originally assumed -- `{sequence_name: {"scenario_cluster": raw}}`,
+    than originally assumed: `{sequence_name: {"scenario_cluster": raw}}`,
     not a flat `{sequence_name: raw}` map. Raises NotImplementedError
     (naming the scenario) if tag_map is None or missing this sequence,
-    or if the entry is present but malformed -- never guesses a default.
+    or if the entry is present but malformed; never guesses a default.
     """
     sequence_name = _sequence_name_from_context(scenario_id)
     if tag_map is None or sequence_name not in tag_map:
@@ -330,7 +330,7 @@ def extract_scenario_from_frame(
     """Build a cache.ScenarioRecord from one parsed E2EDFrame.
 
     Only called for frames that already passed
-    `_frame_has_valid_rater_trajectory` (see `distill_shard`) -- i.e.
+    `_frame_has_valid_rater_trajectory` (see `distill_shard`): i.e.
     this is always a real, rated scenario, never one of the many
     unrated candidate frames sharing its sequence_name.
 
@@ -338,8 +338,8 @@ def extract_scenario_from_frame(
     not the bare sequence_name. This was revised 2026-07-05 after a
     full 93-shard scan (not just a small sample): one sequence
     (confirmed: `bff795a5...cccb0175`) genuinely has TWO independently
-    rated frames -- different ego state, different future trajectory,
-    both real scenarios, not a duplicate. Using the bare sequence_name
+    rated frames (different ego state, different future trajectory,
+    both real scenarios, not a duplicate). Using the bare sequence_name
     as scenario_id would have silently collapsed one of these two real,
     valid scenarios into the other. Keeping the full frame-unique name
     avoids that at zero cost: `_lookup_raw_cluster_tag` derives the
@@ -351,7 +351,7 @@ def extract_scenario_from_frame(
     fields, cluster is not one of them). But the real bucket ships a
     companion file, `val_sequence_name_to_scenario_cluster.json`, keyed
     by sequence_name, that no public source (paper, tutorial, GitHub
-    docs) had documented -- see src/e2egate/data/protos/README.md for
+    docs) had documented; see src/e2egate/data/protos/README.md for
     the full history of that gap. `tag_map` should be loaded from that
     file via `_load_tag_map`; `_lookup_raw_cluster_tag` below handles
     its confirmed real schema. This function still raises
@@ -538,7 +538,7 @@ def main(argv: Optional[list] = None) -> int:
         # scenario_id is the full context.name (frame-unique by
         # construction; confirmed 2026-07-05 across a 3-shard sample:
         # zero collisions among 3439 records). A literal repeat here
-        # would mean the same exact frame was parsed twice -- real
+        # would mean the same exact frame was parsed twice: real
         # corruption or a re-run writing over itself, not the "two
         # rated frames per sequence" case (that produces two DIFFERENT
         # full names, handled correctly by construction). Investigate,

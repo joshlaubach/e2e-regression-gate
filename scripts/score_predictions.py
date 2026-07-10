@@ -7,7 +7,7 @@ Usage examples:
     python scripts/score_predictions.py --model kinematic
     python scripts/score_predictions.py --model all
 
-Pure numpy/pandas -- runs anywhere the base repo dependencies are
+Pure numpy/pandas: runs anywhere the base repo dependencies are
 installed (no TF, no waymo_open_dataset, no torch; see D15 on why the
 oracle only needs the vendored rater_feedback_utils.py file). Reads
 `--predictions-dir/<model_id>.parquet` and the eval cache at

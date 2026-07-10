@@ -5,7 +5,7 @@ real e2egate.gate.decisions.run_gate pipeline on synthetic fixtures
 e2egate.data.synthetic.generate_synthetic_cache in a pytest tmp_path
 fixture, a reduced-resample GateConfig for speed). This file checks the
 rendered report is complete, self-contained, and never blank/garbage on
-a NO-TEST group -- it does not re-verify gate statistics themselves
+a NO-TEST group. It does not re-verify gate statistics themselves
 (tests/test_gate_stats.py already owns that)."""
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """Tests for src/e2egate/models/runner.py: the shared cache-loop and
 run-summary helpers (PLAN.md Section 5). Uses a synthetic cache and a
-trivial fake predictor -- no real model, no GPU, no RFS/gate logic."""
+trivial fake predictor: no real model, no GPU, no RFS/gate logic."""
 
 from __future__ import annotations
 

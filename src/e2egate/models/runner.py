@@ -1,11 +1,11 @@
-"""runner.py -- model-agnostic orchestration for the Section 5
+"""runner.py is model-agnostic orchestration for the Section 5
 prediction runs: read every scenario in an eval cache, call a predictor
 once per scenario, and write the resulting predictions parquet
 (PLAN.md Section 5's "one shared schema" also means one shared loop,
 so kinematic.py and qwen_zeroshot.py don't each reimplement "loop over
 the cache, time it, write the parquet").
 
-This module contains no RFS/metric-scoring, bucketing, or gate logic --
+This module contains no RFS/metric-scoring, bucketing, or gate logic:
 `summarize_run` reports only operational stats about a run itself
 (failure rate, inference-time distribution), which is part of Section
 5's own "definition of done" (failure rates + an inference-time table),
@@ -45,12 +45,12 @@ def run_predictor_on_cache(
     progress: Optional[ProgressCallback] = None,
 ) -> Path:
     """Run `predictor` over every scenario in `cache_root` (or just
-    `scenario_ids`, if given -- used for smoke-testing on a small
+    `scenario_ids`, if given; used for smoke-testing on a small
     subset), in order, writing `<predictions_root>/<predictor.model_id>.parquet`.
 
     Every scenario_id gets exactly one row, success or failure (PLAN.md
     Section 5's never-drop-a-failure contract); this function does not
-    catch exceptions raised by `predictor.predict_one` itself -- a
+    catch exceptions raised by `predictor.predict_one` itself: a
     predictor is responsible for its own failure_flag rows (see
     schema.failure_row), since only it knows what "malformed output"
     means for its model.
@@ -79,7 +79,7 @@ def summarize_run(df) -> dict:
     """Operational summary of one run's predictions DataFrame: scenario
     count, failure rate, and the inference-time distribution (PLAN.md
     Section 5's "failure rates reported, an inference-time table"
-    deliverable). Purely descriptive of the run -- no RFS, no buckets,
+    deliverable). Purely descriptive of the run: no RFS, no buckets,
     no gate verdicts."""
     n = len(df)
     n_failures = int(df["failure_flag"].sum()) if n else 0

@@ -39,7 +39,7 @@ Overall (all scenarios) RFS distribution for both models: a histogram of the raw
 
 ## A/A placebo
 
-An A/A placebo run compares the champion model against a second copy of itself (same weights, a different run-level seed) instead of a real candidate. Because both arms are the same model, the true effect is zero by construction in every group -- this section checks that the gate's own machinery reports that honestly, rather than manufacturing a false regression out of noise.
+An A/A placebo run compares the champion model against a second copy of itself (same weights, a different run-level seed) instead of a real candidate. Because both arms are the same model, the true effect is zero by construction in every group; this section checks that the gate's own machinery reports that honestly, rather than manufacturing a false regression out of noise.
 
 - Largest observed absolute mean difference across tested groups: 0.000 RFS points.
 - Widest confidence interval across tested groups: 0.000 RFS points.

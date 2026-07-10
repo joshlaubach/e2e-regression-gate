@@ -88,7 +88,7 @@ def test_score_predictions_perfect_predictions_score_near_max_label(tmp_path):
     # gt_trajectory is not one of the 3 rater trajectories (synthetic.py
     # adds independent noise to build rater variants), so a "perfect"
     # prediction of gt should still land close to (not necessarily
-    # exactly at) the best rater's label -- just confirm it's a real,
+    # exactly at) the best rater's label. Just confirm it's a real,
     # reasonably high score, not the floor.
     cache_root = tmp_path / "cache"
     pred_root = tmp_path / "predictions"

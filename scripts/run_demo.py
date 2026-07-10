@@ -7,7 +7,7 @@ REAL statistical gate (e2egate.gate.decisions.run_gate) on both, and
 renders both as reports under examples/demo_report/. Zero real Waymo
 data or registration is used; a fixed seed makes the whole run
 reproducible byte-for-byte in its inputs (the rendered plots may still
-differ at the byte level across matplotlib versions -- see
+differ at the byte level across matplotlib versions; see
 report.render.write_report's docstring).
 
 Usage:
@@ -54,7 +54,7 @@ PLACEBO_ID = "demo_champion_rep"
 # purpose: the demo report must render a real NO-TEST row, not just
 # describe one in the abstract. Foreign Object Debris and Cyclists get
 # more than the default so their injected regressions (below) clear the
-# Bonferroni-corrected confidence level with n this small -- verified
+# Bonferroni-corrected confidence level with n this small: verified
 # empirically (see scripts/run_demo.py's own module docstring history /
 # PLAN.md Section 7 charter: "verify this actually happens by running
 # it", not by assuming a first guess at n and noise works). Every other
@@ -73,13 +73,13 @@ _BASE_NOISE_STD = 0.15  # meters: a "close-but-not-exact" good prediction
 # Object Debris gets pushed hard outside the RFS trust region (a clean,
 # low-variance FAIL, at n=25); Cyclists (also safety-critical) gets a
 # smaller, noisier shift sized to land the CI straddling -delta
-# (INCONCLUSIVE) at n=15 -- both offset/noise/count combinations tuned
+# (INCONCLUSIVE) at n=15: both offset/noise/count combinations tuned
 # empirically against the real oracle by running this script and
 # inspecting gate_result.table["verdict"], not asserted from theory:
 # RFS is flat inside each rater's trust region (no reward for exact
 # precision there), so a small, honest regression is much more likely
 # to land INCONCLUSIVE than FAIL at a Bonferroni-corrected confidence
-# level and small n -- which is itself a real, useful thing for a
+# level and small n, which is itself a real, useful thing for a
 # reviewer of this demo to notice, not just a construction detail.
 _FAIL_CLUSTER = "Foreign Object Debris"
 _FAIL_OFFSET = (3.0, 3.0)
@@ -196,8 +196,8 @@ def main() -> None:
     )
 
     # The A/A placebo arm: bit-identical trajectories to the champion,
-    # just a different seed field (functionally irrelevant -- RFS
-    # scoring never reads `seed`) -- exactly D14's "pipeline
+    # just a different seed field (functionally irrelevant: RFS
+    # scoring never reads `seed`). This is exactly D14's "pipeline
     # determinism" branch of the real project's own A/A arm.
     placebo_rows = [
         schema.PredictionRow(

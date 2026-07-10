@@ -66,7 +66,7 @@ A `failure_flag=True` row means the model's raw output could not be parsed into 
 
 ## Reliability vs. quality: what is driving the regression
 
-A `failure_flag=True` prediction is scored at the RFS floor rather than dropped, so a candidate that simply fails to produce a parseable trajectory more often will pull the mean RFS down even if its trajectory quality, on the scenarios it does parse, is no different from the champion's. This section separates the two questions: is the regression about driving quality, or about whether the model produces usable output at all? Because it restricts to scenarios both models actually parsed, it is descriptive, not a verdict -- it decides nothing and is not part of the per-group table above.
+A `failure_flag=True` prediction is scored at the RFS floor rather than dropped, so a candidate that simply fails to produce a parseable trajectory more often will pull the mean RFS down even if its trajectory quality, on the scenarios it does parse, is no different from the champion's. This section separates the two questions: is the regression about driving quality, or about whether the model produces usable output at all? Because it restricts to scenarios both models actually parsed, it is descriptive, not a verdict; it decides nothing and is not part of the per-group table above.
 
 | Outcome | Count |
 |---|---|
@@ -78,7 +78,7 @@ A `failure_flag=True` prediction is scored at the RFS floor rather than dropped,
 - Mean paired difference, all scenarios: -0.745 RFS points.
 - Mean paired difference, restricted to scenarios both models parsed: -0.683 RFS points.
 - Of the 2 scenarios where exactly one model failed to parse, counting how often each model was the one that failed gives an exact test against a fair coin: p = 0.5000. If quantization had no effect on reliability, which model happens to fail on a given scenario should look like a coin flip; this checks whether it does.
-- The gap between the two mean-difference numbers above is attributable to the scenarios where only one model produced parseable output. If the restricted mean is close to zero while the overall mean is not, the regression this gate flagged is a reliability issue -- the candidate failing to respond -- more than a driving-quality one.
+- The gap between the two mean-difference numbers above is attributable to the scenarios where only one model produced parseable output. If the restricted mean is close to zero while the overall mean is not, the regression this gate flagged is a reliability issue (the candidate failing to respond) more than a driving-quality one.
 
 ## Delta-sensitivity
 

@@ -1,24 +1,24 @@
-"""qwen_zeroshot.py -- zero-shot Qwen2.5-VL-3B-Instruct, prompted
+"""qwen_zeroshot.py is zero-shot Qwen2.5-VL-3B-Instruct, prompted
 Poutine-style (PLAN.md Section 1, D4, Section 5): front-3 cameras + ego
 history + routing command -> 5 waypoints at 1Hz as text -> cubic-spline
 upsampled to the schema's 20-waypoint/4Hz contract. This is Poutine's
-own literal base model (Qwen Research License, non-commercial use only
--- not Apache-2.0), zero-shot (D4): no few-shot exemplars, no
+own literal base model (Qwen Research License, non-commercial use only;
+not Apache-2.0), zero-shot (D4): no few-shot exemplars, no
 fine-tuning, no train-split data.
 
 Three of the four Section-5 runs are this same model under different
 configs (`champion_config` / `aa_replicate_config` / `candidate_int4_config`):
 
   qwen_zs_bf16      bf16, the champion ("currently shipped")
-  qwen_zs_bf16_rep  bf16, a different seed -- the A/A placebo arm
-  qwen_zs_int4      NF4/INT4-quantized (bitsandbytes) -- the candidate
+  qwen_zs_bf16_rep  bf16, a different seed: the A/A placebo arm
+  qwen_zs_int4      NF4/INT4-quantized (bitsandbytes): the candidate
 
 **Deferred imports, on purpose**: the pure functions below (build_prompt,
 parse_waypoint_text, upsample_to_4hz, *_config) need only stdlib + scipy
 (a base repo dependency) and are unit-tested without any model stack
 installed. `QwenZeroShotRunner` needs torch/transformers/PIL/
 bitsandbytes/qwen_vl_utils (the "model" extra, env-model only, PLAN.md
-Section 5's hardware note) -- those imports are deferred to
+Section 5's hardware note). Those imports are deferred to
 `QwenZeroShotRunner.__init__`/`predict_one` so importing this module at
 all (e.g. from tests/test_qwen_zeroshot.py, run in the plain dev venv)
 never requires the model stack to be installed. This is D6's env-data /
@@ -26,7 +26,7 @@ env-model split, applied a second time within Phase 2 itself.
 
 **Decoding is greedy** (`do_sample=False`), confirmed by real testing on
 this hardware (2026-07-05, RTX 5080/sm_120) to be bit-identical across
-different torch seeds for this model/config -- see PLAN.md's Decision
+different torch seeds for this model/config. See PLAN.md's Decision
 log. This means `qwen_zs_bf16_rep` (the A/A arm) is, in practice, a
 pipeline-determinism check rather than a sampling-noise-floor
 measurement; both `champion_config` and `aa_replicate_config` still
@@ -116,7 +116,7 @@ def build_prompt(record: ScenarioRecord) -> str:
         "(x=forward meters, y=left meters, relative to the car's "
         "position and heading at t=0).\n\n"
         "Base your answer on this scenario's own images, history, and "
-        "speed only -- never reuse numbers from any example.\n\n"
+        "speed only; never reuse numbers from any example.\n\n"
         "Respond with ONLY a single line of the exact form (five [x,y] "
         "pairs, one per second, in order, each a plain decimal number "
         "in meters):\n"
@@ -132,7 +132,7 @@ def build_prompt(record: ScenarioRecord) -> str:
 _NUM = r"-?\d+(?:\.\d+)?"
 _PAIR = rf"\[\s*{_NUM}\s*,\s*{_NUM}\s*\]"
 # The whole (stripped) response must be exactly 5 comma-separated pairs,
-# optionally followed by a single trailing period -- "respond with ONLY
+# optionally followed by a single trailing period: "respond with ONLY
 # a single line" is taken literally; anything else is a parse failure,
 # not a best-effort scrape (PLAN.md Section 5: failures are recorded,
 # not silently coerced).
@@ -159,7 +159,7 @@ def parse_waypoint_text(raw_text: Optional[str]) -> Optional[tuple[tuple[float, 
 def upsample_to_4hz(points_1hz: Sequence[tuple[float, float]]) -> tuple[Waypoint, ...]:
     """Cubic-spline-upsample 5 (x, y) points at 1Hz (t=1s..5s) to the
     schema's 20-waypoint/4Hz contract (t=0.25s..5.0s), anchored at the
-    ego origin (0, 0) at t=0 -- mirrors Poutine's own described
+    ego origin (0, 0) at t=0. This mirrors Poutine's own described
     post-processing (PLAN.md Section 1: "5 waypoints at 1Hz ...
     cubic-spline upsampled")."""
     if len(points_1hz) != 5:
@@ -195,7 +195,7 @@ class QwenRunConfig:
     def config_dict(self) -> dict:
         """The resolved config, hashed by schema.model_config_hash.
         Decoding is hardcoded to "greedy" here because that is what this
-        module actually does (see module docstring) -- not a knob."""
+        module actually does (see module docstring), not a knob."""
         return {
             "model_id": self.model_id,
             "hf_model_id": self.hf_model_id,
@@ -215,7 +215,7 @@ def champion_config(seed: int = _DEFAULT_CHAMPION_SEED) -> QwenRunConfig:
 
 
 def aa_replicate_config(seed: int = _DEFAULT_AA_SEED) -> QwenRunConfig:
-    """qwen_zs_bf16_rep: the A/A placebo arm -- identical model/config to
+    """qwen_zs_bf16_rep: the A/A placebo arm. Identical model/config to
     champion_config, different seed by construction (see module
     docstring on what that does and doesn't measure here)."""
     return QwenRunConfig(model_id="qwen_zs_bf16_rep", seed=seed, quantization=None)
@@ -237,7 +237,7 @@ class QwenZeroShotRunner:
     runner.Predictor (a `model_id` attribute + `predict_one(record)`).
 
     All torch/transformers/PIL/qwen_vl_utils imports happen inside
-    `__init__`/`predict_one`, not at module level -- see the module
+    `__init__`/`predict_one`, not at module level. See the module
     docstring for why."""
 
     def __init__(self, config: QwenRunConfig):

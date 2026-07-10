@@ -1,7 +1,7 @@
 """Tests for src/e2egate/eval/rfs.py and rfs_official.py (PLAN.md Section
 6.1, D15): the from-scratch reimplementation must agree with the
 vendored oracle everywhere, since agreement is the whole point of having
-two independent implementations. No real Waymo data required -- all
+two independent implementations. No real Waymo data required: all
 cases use the seeded synthetic generator or hand-built fixtures."""
 
 from __future__ import annotations
@@ -190,7 +190,7 @@ def test_exact_match_to_all_three_raters_scores_the_max_label():
 def test_speed_scaling_widens_trust_region_at_higher_speed():
     # Same lateral offset; at low speed the 3s lat threshold is
     # 1.0 * 0.5 = 0.5m (tighter), at high speed it is 1.0 * 1.0 = 1.0m
-    # (looser) -- 0.7m clears the fast threshold but not the slow one, at
+    # (looser). 0.7m clears the fast threshold but not the slow one, at
     # both checkpoints (5s threshold is looser still: 1.8 * scale).
     pred_wps = _straight(1.0, y=0.7)  # 0.7m lateral offset at every timestep
     rater = RaterTrajectory(score=6.0, waypoints=_straight(1.0, y=0.0))

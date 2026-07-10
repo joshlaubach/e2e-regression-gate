@@ -4,7 +4,7 @@ official scorer in `_vendor/rater_feedback_utils.py`.
 
 This module owns exactly one policy decision that the vendored function
 itself cannot make: what to do with a failure_flag=True prediction row
-(empty waypoints -- schema.py's failure contract). The oracle's shape
+(empty waypoints, per schema.py's failure contract). The oracle's shape
 assumptions require a full T-step trajectory, so failures are never
 passed to it; they are scored at exactly `FAILURE_RFS` (PLAN.md Section
 1's RFS floor), matching schema.py's documented contract.

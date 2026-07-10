@@ -6,7 +6,7 @@ banner when applicable, the leakage/contamination policy (PLAN.md
 Section 4, verbatim), and the identification DAG (PLAN.md Section 6.0,
 verbatim). This module renders markdown text; it does not compute
 metrics or statistics (that is eval-stats-agent's charter) and it does
-not decide ship/no-ship (gate/report-agent's charter) -- it only
+not decide ship/no-ship (gate/report-agent's charter). It only
 describes what is in the cache.
 """
 
@@ -20,7 +20,7 @@ import pandas as pd
 from . import taxonomy
 
 # Verbatim from PLAN.md, Section 4 point 4 ("Splits and leakage
-# policy" -- the data-agent charter calls this "Section 4.4"). Do not
+# policy", which the data-agent charter calls "Section 4.4"). Do not
 # paraphrase; this is policy text the report-agent and writeup also
 # quote, and it must stay identical across documents.
 LEAKAGE_POLICY_TEXT = """\
@@ -36,7 +36,7 @@ come from the train split only.
 (c) Contamination caveat: published models that were fine-tuned or
 RL-trained touched val during their own development (Poutine's GRPO
 used fewer than 500 val frames; AutoVLA likely similar), so absolute
-RFS on val is optimistic for them -- this does not apply to `qwen_zs`
+RFS on val is optimistic for them. This does not apply to `qwen_zs`
 itself, since D4's zero-shot primary path never trains or fine-tunes
 on val. This caveat does **not** affect the champion-vs-quantized-
 candidate gate either way, because both variants share any

@@ -139,7 +139,7 @@ def test_rollout_straight_line_matches_constant_velocity():
 def test_rollout_per_step_displacement_matches_speed_regardless_of_curvature():
     # Constant-speed, constant-yaw-rate motion always covers speed0 *
     # step_s meters of arc length per step, no matter how much it
-    # curves -- true for the Euler-integrated rollout by construction
+    # curves. This is true for the Euler-integrated rollout by construction
     # (each step's velocity vector has magnitude exactly speed0).
     speed0 = 6.0
     ego = _ego([_step(-0.25, 0.3, speed0), _step(0.0, 0.5, speed0)])

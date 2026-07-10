@@ -3,7 +3,7 @@
 report, a self-contained HTML report, and the plots both embed.
 
 This module never recomputes a verdict, CI, p-value, MDE, or ship
-recommendation -- every number it prints comes straight from
+recommendation. Every number it prints comes straight from
 `GateResult.table` / `.ship_recommendation` / `.blocking_groups` (see
 `e2egate.gate.decisions`), plus one extra diagnostic computed the same
 way: `decisions.failure_transition_summary`. Its only job is
@@ -93,7 +93,7 @@ def _row_common_fields(row: pd.Series) -> dict:
     NO-TEST rows never leave a blank/garbage cell: mean_diff is shown if
     it happened to be computable from a below-n_min sample, the CI/MDE
     are explicitly "NA (insufficient data)" (no CI or power computation
-    is ever done for a NO-TEST group -- see decisions.py's
+    is ever done for a NO-TEST group; see decisions.py's
     _no_test_computation), and the annotation states the sample size
     plainly rather than leaving readers to infer why."""
     verdict = row["verdict"]
@@ -222,7 +222,7 @@ def _md_reliability_section(ctx: ReportContext) -> str:
         "questions: is the regression about driving quality, or about "
         "whether the model produces usable output at all? Because it "
         "restricts to scenarios both models actually parsed, it is "
-        "descriptive, not a verdict -- it decides nothing and is not part "
+        "descriptive, not a verdict; it decides nothing and is not part "
         "of the per-group table above.",
         "",
         "| Outcome | Count |",
@@ -243,8 +243,8 @@ def _md_reliability_section(ctx: ReportContext) -> str:
         "- The gap between the two mean-difference numbers above is attributable "
         "to the scenarios where only one model produced parseable output. If the "
         "restricted mean is close to zero while the overall mean is not, the "
-        "regression this gate flagged is a reliability issue -- the candidate "
-        "failing to respond -- more than a driving-quality one.",
+        "regression this gate flagged is a reliability issue (the candidate "
+        "failing to respond) more than a driving-quality one.",
     ]
     return "\n".join(lines)
 
@@ -310,7 +310,7 @@ def _md_aa_placebo_section(gate_result: decisions.GateResult) -> str:
         "An A/A placebo run compares the champion model against a second copy of "
         "itself (same weights, a different run-level seed) instead of a real "
         "candidate. Because both arms are the same model, the true effect is zero "
-        "by construction in every group -- this section checks that the gate's "
+        "by construction in every group; this section checks that the gate's "
         "own machinery reports that honestly, rather than manufacturing a false "
         "regression out of noise.",
         "",
@@ -318,7 +318,7 @@ def _md_aa_placebo_section(gate_result: decisions.GateResult) -> str:
         f"- Widest confidence interval across tested groups: {_fnum(max_ci_width)} RFS points.",
         f"- Verdict counts: {counts_str}",
         "- Any FAIL verdicts: "
-        + ("YES -- this would indicate miscalibration and needs investigating." if any_fail else "none, as expected."),
+        + ("YES: this would indicate miscalibration and needs investigating." if any_fail else "none, as expected."),
     ]
     return "\n".join(lines)
 
@@ -542,7 +542,7 @@ def _html_reliability_section(ctx: ReportContext) -> str:
         "from the champion's. This section separates the two questions: is the "
         "regression about driving quality, or about whether the model produces usable "
         "output at all? Because it restricts to scenarios both models actually parsed, "
-        "it is descriptive, not a verdict -- it decides nothing and is not part of the "
+        "it is descriptive, not a verdict; it decides nothing and is not part of the "
         "per-group table above.</p>"
         '<table class="report-table"><thead><tr><th>Outcome</th><th>Count</th></tr></thead><tbody>'
         f"<tr><td>Both models parsed</td><td>{ft.both_parsed}</td></tr>"
@@ -563,8 +563,8 @@ def _html_reliability_section(ctx: ReportContext) -> str:
         "<li>The gap between the two mean-difference numbers above is attributable to "
         "the scenarios where only one model produced parseable output. If the "
         "restricted mean is close to zero while the overall mean is not, the "
-        "regression this gate flagged is a reliability issue -- the candidate failing "
-        "to respond -- more than a driving-quality one.</li></ul></div>"
+        "regression this gate flagged is a reliability issue (the candidate failing "
+        "to respond) more than a driving-quality one.</li></ul></div>"
     )
 
 
@@ -615,7 +615,7 @@ def _html_aa_placebo_section(gate_result: decisions.GateResult) -> str:
     counts = table["verdict"].value_counts().to_dict()
     counts_str = ", ".join(f"{k}={v}" for k, v in counts.items())
     fail_line = (
-        "YES -- this would indicate miscalibration and needs investigating."
+        "YES: this would indicate miscalibration and needs investigating."
         if any_fail
         else "none, as expected."
     )
@@ -623,7 +623,7 @@ def _html_aa_placebo_section(gate_result: decisions.GateResult) -> str:
         '<div class="aa-box"><p>An A/A placebo run compares the champion model '
         "against a second copy of itself (same weights, a different run-level "
         "seed) instead of a real candidate. Because both arms are the same "
-        "model, the true effect is zero by construction in every group -- this "
+        "model, the true effect is zero by construction in every group; this "
         "section checks that the gate's own machinery reports that honestly, "
         "rather than manufacturing a false regression out of noise.</p>"
         f"<ul><li>Largest observed absolute mean difference across tested groups: {_fnum(max_abs_mean)} RFS points.</li>"

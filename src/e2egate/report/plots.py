@@ -3,7 +3,7 @@
 Two independently-callable, independently-testable plot functions;
 render.py composes them, embeds them as sibling files (markdown) or
 base64 data URIs (HTML), and adds the tables/prose around them. Agg
-backend only -- there is no display in this environment or in CI, and
+backend only: there is no display in this environment or in CI, and
 matplotlib.use() must run before pyplot's first import anywhere in the
 process, hence it happens here, at module import time, in this module
 alone.
@@ -13,7 +13,7 @@ palette, since a verdict is a state, not a series): PASS=good,
 FAIL=critical, INCONCLUSIVE=warning, NO-TEST=muted gray. Every colored
 mark is also given its verdict as a direct text label, since the
 warning/serious steps of that palette fall below 3:1 contrast on a
-light surface by design -- color is a reinforcing channel here, never
+light surface by design. Color is a reinforcing channel here, never
 the only one.
 """
 
@@ -43,7 +43,7 @@ VERDICT_COLORS: dict[str, str] = {
 
 # Control/treatment are a genuine two-series identity encoding (which
 # model produced this distribution), so they use the categorical
-# palette, not the status one -- and deliberately skip green/red/amber
+# palette, not the status one, and deliberately skip green/red/amber
 # (slots reserved for verdict color elsewhere in the same report) to
 # avoid a color meaning "PASS" in one plot and "champion" in another.
 CONTROL_COLOR = "#2a78d6"  # categorical slot 1 (blue)

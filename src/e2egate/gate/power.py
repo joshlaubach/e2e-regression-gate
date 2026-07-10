@@ -1,12 +1,12 @@
 """Power/MDE honesty (PLAN.md Section 6.4): for each group, the minimum
 detectable effect (MDE) the corrected sign-flip test can detect with
 `power_target` power at the group's actual n and empirical spread, plus
-an exact feasibility check, and -- when the group cannot really resolve
-a delta-sized regression -- the inverted n* needed to.
+an exact feasibility check, and (when the group cannot really resolve
+a delta-sized regression) the inverted n* needed to.
 
 The MDE is a single closed-form number (a standard one-sample power
 formula using a normal approximation to the sampling distribution of
-the *mean* of the differences -- weaker than assuming the individual
+the *mean* of the differences: weaker than assuming the individual
 RFS scores are normal, and it improves with n via the central limit
 theorem). This closed form is validated by a brute-force simulation of
 the actual sign-flip test, kept in tests/test_gate_stats.py as a
@@ -84,11 +84,11 @@ def n_star_normal_approx(
 ) -> float:
     """Approximate sample size n* such that Power(delta; n*, sigma,
     alpha_c) >= power_target, from inverting the same closed-form
-    formula as mde_normal_approx -- the sample size to DETECT a
+    formula as mde_normal_approx: the sample size to DETECT a
     delta-sized regression at the target power, not a sample size that
     "certifies" non-inferiority. Returns the ceiling, floored at 1
-    scenario (a formula result of 0 -- e.g. sigma == 0, meaning any
-    nonzero shift is detected with certainty -- still means "at least
+    scenario (a formula result of 0 (e.g. sigma == 0, meaning any
+    nonzero shift is detected with certainty) still means "at least
     one scenario needed", not zero)."""
     if delta <= 0:
         raise ValueError(f"n_star_normal_approx requires delta > 0, got {delta}")
@@ -115,7 +115,7 @@ def compute_power_report(
     large relative to the non-inferiority margin, or because it fails
     the exact feasibility bound outright (the sign-flip test cannot
     reject at any effect size given how few of its differences are
-    nonzero) -- the second condition catches tie-dominated groups a
+    nonzero). The second condition catches tie-dominated groups a
     mean-based formula alone would misreport as merely "large MDE"
     rather than "cannot resolve at all".
     """

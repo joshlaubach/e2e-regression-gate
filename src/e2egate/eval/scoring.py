@@ -13,7 +13,7 @@ gate statistics. One parquet per model run
     failure_flag                 bool   carried over from the prediction row
 
 Uses the real oracle (rfs_official.score_one), never the from-scratch
-rfs.py reimplementation -- rfs.py exists to be cross-checked against the
+rfs.py reimplementation: rfs.py exists to be cross-checked against the
 oracle in tests, not to produce scores anyone acts on.
 """
 

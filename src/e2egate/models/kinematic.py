@@ -1,10 +1,10 @@
-"""kinematic.py -- the Section 5 floor baseline: constant-velocity,
+"""kinematic.py is the Section 5 floor baseline: constant-velocity,
 constant-yaw-rate rollout from ego history, zero learned parameters,
 CPU-only (PLAN.md Section 5).
 
 **R11 guard**: `heading_rad` is derived upstream (distill_cache.py) as
 `atan2(vel_y, vel_x)` and is noisy or arbitrary at near-zero ego speed
-(stopped/creeping -- common in Pedestrians/Intersection buckets; the
+(stopped/creeping, common in Pedestrians/Intersection buckets; the
 real cache has 38/479 scenarios with `ego_speed_mps == 0` at t=0, see
 docs/data_card.md). This module never trusts a heading sample at or
 below `MIN_SPEED_FOR_HEADING_MPS`: it walks backward through ego history
@@ -93,7 +93,7 @@ def estimate_heading_and_yaw_rate(ego: EgoHistory) -> HeadingEstimate:
 def rollout(ego: EgoHistory) -> tuple[Waypoint, ...]:
     """Constant-velocity, constant-yaw-rate rollout: 5s at 4Hz (20
     waypoints, matching schema.FUTURE_OFFSETS exactly). Speed is held at
-    `ego.speed_at_t0_mps` for the whole horizon -- a floor baseline is
+    `ego.speed_at_t0_mps` for the whole horizon. A floor baseline is
     not expected to anticipate braking or acceleration, only to give the
     gate a zero-learned-parameter sanity anchor."""
     speed0 = ego.speed_at_t0_mps
@@ -116,7 +116,7 @@ def config_dict() -> dict:
     """The resolved config for this run, hashed by schema.model_config_hash
     and recorded verbatim so a run can be reproduced/audited later.
     MIN_SPEED_FOR_HEADING_MPS is a fixed module constant (not a runtime
-    knob -- there is exactly one kinematic baseline), reported here so
+    knob: there is exactly one kinematic baseline), reported here so
     the hash changes if that constant is ever revised."""
     return {
         "model_id": MODEL_ID,
@@ -130,7 +130,7 @@ def predict_one(
     record: ScenarioRecord, *, config_hash: Optional[str] = None
 ) -> schema.PredictionRow:
     """Run the kinematic baseline on one scenario. Never fails (no
-    learned model, no external call -- rollout() is a closed-form
+    learned model, no external call: rollout() is a closed-form
     computation over already-validated ego history), so failure_flag is
     always False here."""
     if config_hash is None:

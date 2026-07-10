@@ -2,7 +2,7 @@
 6.2): the percentile bootstrap CI on a paired-difference mean, and the
 exact/Monte Carlo one-sided sign-flip permutation test.
 
-This module has no notion of "groups", "verdicts", or "GateConfig" --
+This module has no notion of "groups", "verdicts", or "GateConfig":
 decisions.py composes these primitives into the per-group pipeline.
 Keeping this layer config-agnostic makes each primitive directly
 unit-testable on its own (PLAN.md Section 6.7 tests 2 and 3 exercise
@@ -37,7 +37,7 @@ def percentile_mean_ci(
     resample `d` with replacement `n_resamples` times, recompute the
     mean each time, and read the interval off the two symmetric tail
     quantiles of that resampled-mean distribution. No bias-correction or
-    acceleration term -- the percentile interval is the simplest tool
+    acceleration term. The percentile interval is the simplest tool
     that makes no normality assumption, which matters here because RFS
     is bounded and lumpy (mass at the floor and at 10) and n is small.
 

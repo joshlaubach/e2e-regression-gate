@@ -23,7 +23,7 @@ history of that gap). Confirmed by directly opening the real file
 (all 479 val scenarios): 10 of the 11 canonical clusters are observed
 (Interections 116, Foreign Object Debris 78, Cyclist 71, Pedestrian 52,
 Multi-Lane Maneuvers 42, Single-Lane Maneuvers 38, Special Vehicles 25,
-Others 22, Cut_ins 20, Construction 15) -- **Spotlight has zero
+Others 22, Cut_ins 20, Construction 15). **Spotlight has zero
 scenarios in the val split**, not just a small count; the gate will
 always report it NO-TEST, permanently, not as a sampling-variance
 artifact. "Interections" is a genuine typo in Waymo's own data (missing
@@ -83,8 +83,8 @@ def _build_alias_table() -> dict[str, str]:
     extra: dict[str, str] = {
         "construction": "Construction",
         "intersection": "Intersection",
-        # "Interections" (missing the "s" after "inter") is not our typo --
-        # it is the actual, consistent spelling in the real val-split
+        # "Interections" (missing the "s" after "inter") is not our typo.
+        # It is the actual, consistent spelling in the real val-split
         # tag-map (val_sequence_name_to_scenario_cluster.json), confirmed
         # 2026-07-05: all 116 Intersection-bucket scenarios use this
         # spelling, and the correctly-spelled form never appears at all.
@@ -125,7 +125,7 @@ def normalize_cluster_tag(raw: str) -> str:
     interchangeable separators; a handful of singular/plural and
     abbreviation variants are recognized (see module docstring for their
     provenance). Raises UnknownClusterTagError, naming the offending raw
-    string, if nothing matches -- this function never guesses silently.
+    string, if nothing matches. This function never guesses silently.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise UnknownClusterTagError(
@@ -148,7 +148,7 @@ def normalize_cluster_tag(raw: str) -> str:
 
 def is_canonical(tag: str) -> bool:
     """True iff `tag` is exactly one of the 11 canonical cluster strings
-    (no normalization applied -- use this to validate already-stored
+    (no normalization applied: use this to validate already-stored
     values, e.g. in index.py's schema checks)."""
     return tag in CLUSTER_SET
 
