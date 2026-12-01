@@ -18,12 +18,11 @@ help:
 demo:
 	$(PY) scripts/run_demo.py
 
+# download_data.sh distills each downloaded batch into data/cache itself
+# (tag map included) and then deletes the raw shards, so there is no
+# separate distill step here. Run it with env-data's python3 on PATH.
 data:
 	bash scripts/download_data.sh
-	$(PY) scripts/distill_cache.py \
-		--shards data/raw_tmp/val_*.tfrecord-*-of-* \
-		--cache-dir data/cache \
-		--tag-map data/raw_tmp/val_sequence_name_to_scenario_cluster.json
 	$(PY) -c "import sys; sys.path.insert(0, 'src'); from pathlib import Path; \
 from e2egate.data import cache, datacard; \
 df = cache.read_index(Path('data/cache')); \

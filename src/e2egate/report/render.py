@@ -48,13 +48,34 @@ class ReportContext:
     delta: float
     is_placebo: bool = False
     title: Optional[str] = None
+    # True when the scores come from the synthetic demo fixtures, not Waymo
+    # data. Adds a title prefix and a banner to both renderings so a demo
+    # verdict can never be mistaken for a real result.
+    is_synthetic: bool = False
 
     @property
     def resolved_title(self) -> str:
         if self.title:
-            return self.title
-        kind = "A/A placebo report" if self.is_placebo else "Regression gate report"
-        return f"{kind}: {self.control_model_id} (control) vs {self.treatment_model_id} (treatment)"
+            base = self.title
+        else:
+            kind = "A/A placebo report" if self.is_placebo else "Regression gate report"
+            base = (
+                f"{kind}: {self.control_model_id} (control) vs "
+                f"{self.treatment_model_id} (treatment)"
+            )
+        return f"SYNTHETIC DATA: {base}" if self.is_synthetic else base
+
+    @property
+    def synthetic_notice(self) -> str:
+        """The banner text, or "" for a real-data report."""
+        if not self.is_synthetic:
+            return ""
+        return (
+            "SYNTHETIC DATA - NOT WAYMO. This report was generated from a synthetic "
+            "fixture cache and simulated model variants (scripts/run_demo.py). Its "
+            "verdicts demonstrate the gate's mechanics and say nothing about any "
+            "real driving model."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -327,9 +348,11 @@ def _render_markdown(ctx: ReportContext, forest_name: str, dist_name: str) -> st
     banner_word, banner_why = _banner(ctx.gate_result)
     table = ctx.gate_result.table
 
+    notice = [f"> **{ctx.synthetic_notice}**", ""] if ctx.is_synthetic else []
     parts = [
         f"# {ctx.resolved_title}",
         "",
+        *notice,
         f"Control (champion): `{ctx.control_model_id}`. Treatment (candidate): "
         f"`{ctx.treatment_model_id}`. Non-inferiority margin (delta): {ctx.delta:.2f} RFS points.",
         "",
@@ -447,6 +470,8 @@ h2 { border-bottom: 1px solid #e1e0d9; padding-bottom: 0.25rem; margin-top: 2.5r
 .banner-noship { background: #fceded; color: #8a1f1f; }
 .banner-hold { background: #fff4da; color: #7a5200; }
 .banner-why { color: #333; margin-top: 0.6rem; }
+.synthetic-banner { background: #3b1d6e; color: #ffffff; font-weight: bold; padding: 0.8rem 1.1rem;
+                    border-radius: 8px; margin: 0 0 1.25rem 0; }
 table.report-table { border-collapse: collapse; width: 100%; margin: 0.75rem 0 1.25rem 0; font-size: 0.92rem; }
 table.report-table th, table.report-table td { border: 1px solid #e1e0d9; padding: 0.35rem 0.6rem; text-align: left; }
 table.report-table th { background: #f3f2ee; }
@@ -654,8 +679,13 @@ def _render_html(ctx: ReportContext, forest_path: Path, dist_path: Path) -> str:
             f"{_html_reliability_section(ctx)}"
         )
 
+    synthetic_html = (
+        f'<div class="synthetic-banner">{html.escape(ctx.synthetic_notice)}</div>\n'
+        if ctx.is_synthetic
+        else ""
+    )
     body = f"""<h1>{html.escape(ctx.resolved_title)}</h1>
-<p class="subtitle">Control (champion): <code>{html.escape(ctx.control_model_id)}</code>.
+{synthetic_html}<p class="subtitle">Control (champion): <code>{html.escape(ctx.control_model_id)}</code>.
 Treatment (candidate): <code>{html.escape(ctx.treatment_model_id)}</code>.
 Non-inferiority margin (delta): {ctx.delta:.2f} RFS points.</p>
 

@@ -42,6 +42,10 @@ FAIL = "FAIL"
 INCONCLUSIVE = "INCONCLUSIVE"
 ANNOTATION_SUBMARGIN = "statistically detectable regression, smaller than margin"
 
+# Floating-point slack when comparing a CI bound to the -delta margin; matches
+# gate/stats.py's _TOL and gate/power.py's _MDE_TOL.
+_MARGIN_TOL = 1e-9
+
 SHIP = "SHIP"
 NO_SHIP = "NO-SHIP"
 HOLD = "HOLD"
@@ -203,11 +207,17 @@ def decide_zone(lo: float, hi: float, delta: float) -> tuple[str, Optional[str]]
     """The three-zone decision rule (PLAN.md Section 6.2), applied to an
     already-computed CI `[lo, hi]` for the mean paired difference.
     Bypassable in tests without touching bootstrap/permutation code at
-    all (PLAN.md Section 6.7 test 5)."""
-    if lo > -delta:
+    all (PLAN.md Section 6.7 test 5).
+
+    A CI bound within `_MARGIN_TOL` of -delta counts as sitting on the
+    margin (INCONCLUSIVE): the mean of n copies of -delta is not
+    bit-identical to -delta (it is off by 1 ulp for some n, in either
+    direction), so a bare `lo > -delta` flips between PASS and FAIL on
+    rounding noise."""
+    if lo > -delta + _MARGIN_TOL:
         annotation = ANNOTATION_SUBMARGIN if hi < 0 else None
         return PASS, annotation
-    if hi < -delta:
+    if hi < -delta - _MARGIN_TOL:
         return FAIL, None
     return INCONCLUSIVE, None
 

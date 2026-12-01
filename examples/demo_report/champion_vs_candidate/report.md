@@ -1,4 +1,6 @@
-# Regression gate report: demo_champion (control) vs demo_candidate (treatment)
+# SYNTHETIC DATA: Regression gate report: demo_champion (control) vs demo_candidate (treatment)
+
+> **SYNTHETIC DATA - NOT WAYMO. This report was generated from a synthetic fixture cache and simulated model variants (scripts/run_demo.py). Its verdicts demonstrate the gate's mechanics and say nothing about any real driving model.**
 
 Control (champion): `demo_champion`. Treatment (candidate): `demo_candidate`. Non-inferiority margin (delta): 0.25 RFS points.
 

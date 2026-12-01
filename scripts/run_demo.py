@@ -239,6 +239,7 @@ def main() -> None:
         treatment_df=placebo_df,
         delta=config.delta_rfs,
         is_placebo=True,
+        is_synthetic=True,
     )
     real_ctx = ReportContext(
         gate_result=real_result,
@@ -248,6 +249,7 @@ def main() -> None:
         treatment_df=treatment_df,
         delta=config.delta_rfs,
         is_placebo=False,
+        is_synthetic=True,
     )
 
     write_report(aa_ctx, OUT_ROOT / "aa_placebo")
