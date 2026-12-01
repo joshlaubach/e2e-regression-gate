@@ -33,17 +33,24 @@ make test
 
 `make demo` generates a small synthetic driving-scenario cache (no real Waymo data, no registration, no GPU), runs two synthetic model variants through the real RFS scoring code and the real statistical gate, and renders a full regression report to `examples/demo_report/`: verdict banner, per-bucket table, forest plot, score-distribution shift, A/A placebo section, power/MDE caveats. A committed copy of that output is already sitting there if you just want to look without running anything.
 
-`make test` runs the full test suite, 267 tests covering schema and cache validation, the RFS metric cross-checked against Waymo's own implementation, and 12 statistical-calibration test categories: Type-I error including a boundary-null variant, CI coverage, exactness, correction correctness, decision-zone truth tables, covariate-adjustment sanity, A/A placebo behavior, degenerate-input handling, a golden end-to-end regression test, MDE calibration, the reliability-vs-quality decomposition, and the ship-recommendation policy.
+`make test` runs the full test suite, 329 tests covering schema and cache validation, the RFS metric cross-checked against Waymo's own implementation, and 12 statistical-calibration test categories: Type-I error including a boundary-null variant, CI coverage, exactness, correction correctness, decision-zone truth tables, covariate-adjustment sanity, A/A placebo behavior, degenerate-input handling, a golden end-to-end regression test, MDE calibration, the reliability-vs-quality decomposition, and the ship-recommendation policy.
 
 ## The real-data path
 
 Everything above runs on synthetic fixtures. To reproduce this project's actual real-data run, 479 real WOD-E2E validation scenarios, a real zero-shot vision-language model at full precision versus 4-bit quantized:
 
 1. Register at [waymo.com/open](https://waymo.com/open) and run `gcloud auth login`.
-2. `make data` streams and distills the real val split into a local eval cache. WSL2/Linux is required for this step only; see PLAN.md Section 4 and decision log D1-D2.
+2. `make data` streams and distills the real val split into a local eval cache. WSL2/Linux is required for this step only; see PLAN.md Section 4 and decision log D1-D2. It needs the separate `env-data` environment (Python 3.10, TensorFlow plus the Waymo package), built with the `--find-links` flag because the Waymo package pins a `jaxlib` that is not on PyPI:
+   ```
+   uv venv env-data --python 3.10
+   uv pip install -e ".[data]" --python env-data/bin/python \
+       --find-links https://storage.googleapis.com/jax-releases/jax_releases.html
+   export WOD_E2E_GCS_BUCKET=gs://waymo_open_dataset_end_to_end_camera_v_1_0_0
+   export PATH="$PWD/env-data/bin:$PATH"   # the download script calls python3 from PATH
+   ```
 3. `make predict` runs the four model variants (kinematic floor, champion, A/A replicate, quantized candidate); needs a CUDA GPU for the three VLM runs (Section 5).
 4. `make score` scores every prediction against the real RFS oracle. This is pure Python/numpy with no special environment needed (Section 6.1, D15).
-5. `make gate` and `make report` run the statistical gate and render the full report to `reports/`, which is gitignored since it's real-data output, not committed.
+5. `make gate` and `make report` run the statistical gate and render the full report to `reports/`, which is gitignored since it's real-data output, not committed. They need matplotlib, which is not a core dependency (the Waymo package pins an old matplotlib, so the `data` extra cannot share it): install it with `uv pip install -e ".[report]"` in whichever environment you run them from.
 
 Run for real on all 479 val scenarios, the gate's ship recommendation came back HOLD: not yet cleared to ship. The Overall paired difference is $-0.347$ RFS points (candidate minus champion), with a Bonferroni-adjusted confidence interval of $[-0.609, -0.091]$ (95% simultaneous across all 12 groups) and a sign-flip permutation $p = 0.0001$: a real, statistically significant regression, but one that has not yet been shown to exceed the $0.25$-point margin this project set as tolerable. Splitting by parse outcome changes the story: on the 330 scenarios both models actually answered, the mean difference is $+0.026$ RFS points, a wash. Almost the entire headline regression traces back to the quantized model failing to produce a parseable answer at all, 86 times out of 479, versus 12 times for the champion ($p \approx 5.9 \times 10^{-15}$ against a fair coin). Every individual scenario-type bucket came back INCONCLUSIVE or NO-TEST: the real val split provides 15 to 116 scenarios per bucket, well short of the 456 to 1,307 this model pair's noise level would need to resolve a $0.25$-point regression on its own. The full case, including the self-critique section, is in [docs/writeup.md](docs/writeup.md).
 
