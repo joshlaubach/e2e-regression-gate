@@ -11,8 +11,10 @@ a NO-TEST group. It does not re-verify gate statistics themselves
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
 import numpy as np
+import pytest
 
 from e2egate.data import cache as cache_mod
 from e2egate.data import synthetic, taxonomy
@@ -123,6 +125,44 @@ def _build_context(tmp_path, *, is_placebo=False, config=_SMALL_CONFIG) -> Repor
         delta=config.delta_rfs,
         is_placebo=is_placebo,
     )
+
+
+def test_synthetic_report_is_labelled_in_markdown_and_html(tmp_path):
+    """A report built on the synthetic fixtures must say so, loudly, in the
+    title and in a banner, in both formats: a screenshot of the demo verdict
+    must never be mistakable for a real Waymo result (audit finding)."""
+    ctx = dataclasses.replace(_build_context(tmp_path / "fixture"), is_synthetic=True)
+    out_dir = tmp_path / "out"
+    write_report(ctx, out_dir)
+    md_text = (out_dir / "report.md").read_text(encoding="ascii")
+    html_text = (out_dir / "report.html").read_text(encoding="ascii")
+    for text in (md_text, html_text):
+        assert "SYNTHETIC DATA" in text
+        assert "NOT WAYMO" in text
+    assert "SYNTHETIC" in md_text.splitlines()[0]  # in the title line itself
+
+
+def test_report_is_unlabelled_unless_the_caller_sets_is_synthetic(tmp_path):
+    """is_synthetic is set by the caller (scripts/run_demo.py sets it; the
+    real-data path in scripts/run_gate.py does not). This fixture is built
+    from synthetic data but leaves the flag at its default, so it pins the
+    default (False) and nothing more: the flag is not inferred from the
+    data."""
+    ctx = _build_context(tmp_path / "fixture")
+    assert ctx.is_synthetic is False
+    out_dir = tmp_path / "out"
+    write_report(ctx, out_dir)
+    assert "SYNTHETIC" not in (out_dir / "report.md").read_text(encoding="ascii")
+    assert "SYNTHETIC" not in (out_dir / "report.html").read_text(encoding="ascii")
+
+
+@pytest.mark.parametrize("run", ["aa_placebo", "champion_vs_candidate"])
+def test_committed_demo_reports_are_labelled_synthetic(run):
+    demo_dir = Path(__file__).resolve().parents[1] / "examples" / "demo_report" / run
+    for name in ("report.md", "report.html"):
+        assert "SYNTHETIC DATA" in (demo_dir / name).read_text(encoding="ascii"), (
+            f"{demo_dir / name} is not labelled synthetic; re-run scripts/run_demo.py"
+        )
 
 
 def test_write_report_produces_expected_files(tmp_path):

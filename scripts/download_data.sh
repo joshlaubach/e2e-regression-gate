@@ -55,6 +55,8 @@
 #   CACHE_DIR                default data/cache
 #   RAW_TMP_DIR              default data/raw_tmp (deleted per batch on success)
 #   MANIFEST_PATH            default data/manifest.json (resumability)
+#   LOCK_DIR                 default data/.download.lock (single-instance lock;
+#                            a second run exits with an error while one is live)
 
 set -euo pipefail
 
@@ -65,6 +67,7 @@ BATCH_GB="${BATCH_GB:-20}"
 CACHE_DIR="${CACHE_DIR:-data/cache}"
 RAW_TMP_DIR="${RAW_TMP_DIR:-data/raw_tmp}"
 MANIFEST_PATH="${MANIFEST_PATH:-data/manifest.json}"
+LOCK_DIR="${LOCK_DIR:-data/.download.lock}"
 
 # CONFIRMED 2026-07-05 by browsing the real bucket post-registration
 # (gs://waymo_open_dataset_end_to_end_camera_v_1_0_0): the real val-split
@@ -157,36 +160,121 @@ check_python_deps() {
 
 manifest_processed_shards() {
   # Prints one shard basename per line already recorded as processed.
+  # Paths and names go to Python as argv, never pasted into its source: a
+  # shard name or MANIFEST_PATH containing a quote must not break the snippet
+  # or inject code (security review, 2026-12-01).
   if [[ -f "${MANIFEST_PATH}" ]]; then
-    python3 -c "
+    python3 - "${MANIFEST_PATH}" <<'PY'
 import json
-with open('${MANIFEST_PATH}', encoding='utf-8') as f:
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
     manifest = json.load(f)
-for shard in manifest.get('processed_shards', []):
+for shard in manifest.get("processed_shards", []):
     print(shard)
-"
+PY
   fi
 }
 
 manifest_mark_processed() {
   local shard_name="$1"
-  python3 -c "
+  # Write to a private temp file in the same directory and os.replace it
+  # into place: a kill mid-write leaves the old manifest intact instead of
+  # a truncated one that the next run's json.load would crash on, and
+  # mkstemp avoids following a pre-planted symlink at a predictable name.
+  python3 - "${MANIFEST_PATH}" "${shard_name}" <<'PY'
 import json
+import os
+import sys
+import tempfile
 from pathlib import Path
 
-path = Path('${MANIFEST_PATH}')
+path = Path(sys.argv[1])
+shard_name = sys.argv[2]
 path.parent.mkdir(parents=True, exist_ok=True)
 if path.is_file():
-    manifest = json.loads(path.read_text(encoding='utf-8'))
+    manifest = json.loads(path.read_text(encoding="utf-8"))
 else:
-    manifest = {'processed_shards': []}
-shard_name = '${shard_name}'
-if shard_name not in manifest['processed_shards']:
-    manifest['processed_shards'].append(shard_name)
-path.write_text(
-    json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
-)
-"
+    manifest = {"processed_shards": []}
+if shard_name not in manifest["processed_shards"]:
+    manifest["processed_shards"].append(shard_name)
+fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+        tmp.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp_name, path)
+except BaseException:
+    if os.path.exists(tmp_name):
+        os.unlink(tmp_name)
+    raise
+PY
+}
+
+# ---------------------------------------------------------------------------
+# Single-instance lock. Two copies of this script racing on the manifest and
+# on RAW_TMP_DIR (one rm -f'ing shards the other is distilling) is what the
+# 2026-12-01 audit caught after a duplicate was started by accident. mkdir is
+# the atomic primitive (flock is not available everywhere this runs); the
+# owner's pid is recorded so a lock left by a crashed run is detected as stale.
+#
+# Hardening from the 2026-12-01 reviews:
+#   - a lock directory with no pid file yet is a lock mid-creation, not a
+#     stale one: wait up to LOCK_GRACE_TRIES x 0.1 s for the pid to appear;
+#   - a stale lock is taken over with an atomic `mv`, never `rm -rf`, and if
+#     the mv grabbed a lock that a faster racer had just re-created (its pid
+#     differs from the stale one we judged), it is put back and we refuse;
+#   - release_lock only removes a lock this process owns, so a refused or
+#     losing run can never delete the winner's lock.
+# A microsecond window between the stale check and the mv remains; it needs
+# two runs started within microseconds of each other on a crashed lock.
+# ---------------------------------------------------------------------------
+
+LOCK_GRACE_TRIES="${LOCK_GRACE_TRIES:-20}"
+
+release_lock() {
+  local owner
+  owner="$(cat "${LOCK_DIR}/pid" 2>/dev/null || true)"
+  if [[ "${owner}" == "$$" ]]; then
+    rm -f "${LOCK_DIR}/pid"
+    rmdir "${LOCK_DIR}" 2>/dev/null || true
+  fi
+}
+
+acquire_lock() {
+  mkdir -p "$(dirname "${LOCK_DIR}")"
+  if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
+    local owner="" tries=0
+    while [[ -z "${owner}" && ${tries} -lt ${LOCK_GRACE_TRIES} ]]; do
+      owner="$(cat "${LOCK_DIR}/pid" 2>/dev/null || true)"
+      [[ -n "${owner}" ]] || { sleep 0.1; tries=$((tries + 1)); }
+    done
+    if [[ -n "${owner}" ]] && kill -0 "${owner}" 2>/dev/null; then
+      echo "ERROR: another download_data.sh is already running (pid ${owner})." >&2
+      echo "  Two runs would race on ${MANIFEST_PATH} and ${RAW_TMP_DIR}." >&2
+      echo "  If you are sure it is not running, remove the lock directory: ${LOCK_DIR}" >&2
+      exit 1
+    fi
+    echo "Taking over stale lock (previous owner pid ${owner:-unknown} is not running)." >&2
+    local stale_copy="${LOCK_DIR}.stale.$$"
+    if ! mv "${LOCK_DIR}" "${stale_copy}" 2>/dev/null; then
+      echo "ERROR: lost the race for the lock at ${LOCK_DIR}; another run took it first." >&2
+      exit 1
+    fi
+    local moved_owner
+    moved_owner="$(cat "${stale_copy}/pid" 2>/dev/null || true)"
+    if [[ "${moved_owner}" != "${owner}" ]]; then
+      mv "${stale_copy}" "${LOCK_DIR}" 2>/dev/null || true
+      echo "ERROR: lost the race for the lock at ${LOCK_DIR}; another run took it first." >&2
+      exit 1
+    fi
+    rm -rf "${stale_copy}"
+    if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
+      echo "ERROR: could not take the lock at ${LOCK_DIR}; another run took it first." >&2
+      exit 1
+    fi
+  fi
+  echo "$$" > "${LOCK_DIR}/pid"
+  trap release_lock EXIT
 }
 
 # ---------------------------------------------------------------------------
@@ -212,6 +300,7 @@ main() {
   check_gcloud_auth
   check_bucket_env
   check_python_deps
+  acquire_lock
 
   mkdir -p "${RAW_TMP_DIR}" "${CACHE_DIR}"
 
@@ -253,8 +342,12 @@ main() {
   local size path base
   while IFS=$'\t' read -r size path; do
     [[ -z "${path:-}" ]] && continue
+    # `gsutil ls -l` prefixes a directory match with a URL, not a byte
+    # count; the size feeds bash arithmetic below, so reject anything that
+    # is not a plain integer.
+    [[ "${size}" =~ ^[0-9]+$ ]] || continue
     base="$(basename "${path}")"
-    if grep -qxF "${base}" <<< "${already_done}"; then
+    if grep -qxF -- "${base}" <<< "${already_done}"; then
       echo "skip (already in manifest): ${base}"
       continue
     fi
@@ -325,4 +418,8 @@ main() {
   echo "Done. Manifest: ${MANIFEST_PATH}"
 }
 
-main "$@"
+# Run main only when executed, not when sourced (tests/test_download_script.py
+# sources this file to exercise the lock and manifest helpers in isolation).
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

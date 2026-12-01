@@ -373,6 +373,22 @@ def test_decide_zone_truth_table(lo, hi, delta, expected_verdict, expected_annot
     assert annotation == expected_annotation
 
 
+@pytest.mark.parametrize("sample_size", range(2, 18))
+@pytest.mark.parametrize("delta", [0.1, 0.3, 0.7])
+def test_decide_zone_is_stable_when_mean_sits_exactly_on_the_margin(sample_size, delta):
+    """A constant difference of exactly -delta is on the margin: the only
+    defensible verdict is INCONCLUSIVE. np.mean of n copies of -delta
+    returns values 1 ulp either side of -delta depending on n, so a bare
+    `lo > -delta` / `hi < -delta` comparison flips between PASS and FAIL
+    on floating-point noise (audit finding: n=3 gave FAIL and n=7 gave
+    PASS for delta=0.1)."""
+    d = np.full(sample_size, -delta)
+    ci = gate_stats.percentile_mean_ci(d, 0.99, 50, np.random.default_rng(0))
+    verdict, annotation = decisions.decide_zone(ci.lo, ci.hi, delta)
+    assert verdict == decisions.INCONCLUSIVE
+    assert annotation is None
+
+
 # ---------------------------------------------------------------------------
 # 6. Adjustment sanity
 # ---------------------------------------------------------------------------
