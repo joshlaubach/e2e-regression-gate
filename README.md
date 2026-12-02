@@ -61,9 +61,23 @@ Run for real on all 479 val scenarios, the gate's ship recommendation came back 
 - `src/e2egate/eval/`: the RFS metric, a vendored copy of Waymo's own scorer plus a second implementation written from PLAN.md's formulas and cross-checked against it, and the scored-results schema.
 - `src/e2egate/gate/`: the statistical machinery, percentile bootstrap, exact/Monte Carlo sign-flip permutation tests, Bonferroni correction, power/MDE honesty, regression adjustment, the reliability-vs-quality decomposition, and the SHIP/NO-SHIP/HOLD decision policy.
 - `src/e2egate/report/`: renders the per-group verdict table, forest plot, and score-distribution plots into a markdown and a self-contained HTML report.
-- `notebooks/`: one narrated, cell-by-cell walkthrough, data and taxonomy exploration through RFS scoring to the ship verdict, on top of the same synthetic fixtures `make demo` uses. Additive to the CLI path, not a replacement for it.
+- `src/e2egate/audit/`: the data audit behind `notebooks/01_data_audit.ipynb`, one module per purpose: `config` (typed `configs/audit.yaml`), `loading` (cache or synthetic stand-in, per-scenario arrays), `kinematics` (speed/acceleration/jerk, manoeuvres), `integrity` (checks), `labels` (rater agreement), `images` (camera statistics), `tagging` (proxy tags and cross-tabs), `mining` (PCA, outliers), `resampling` (ICC, bootstrap over sequences), `plots`, and `display` (notebook report and the findings document). Small-cell suppression lives in `src/e2egate/data/disclosure.py`.
+- `notebooks/`: three notebooks, read in order. `01_data_audit.ipynb` is the first-look data audit of the real cache (integrity, camera and label statistics, motion, conditions, leakage), with small-cell suppression on every table; its findings are summarised in `docs/data_audit_findings.md`. `02_gate_walkthrough.ipynb` is a narrated, cell-by-cell walkthrough, data and taxonomy exploration through RFS scoring to the ship verdict, on the same synthetic fixtures `make demo` uses. `03_eda_and_results.ipynb` is an exploratory data analysis of the real 479-scenario cache and of how the four models score on it (bucket sizes, scenario geometry, rater agreement, score distributions, failures, the gate's view); it falls back to labelled synthetic data when no cache is present, and its key aggregate figures are saved to `docs/figures/`. Additive to the CLI path, not a replacement for it.
+- `configs/`: `gate.yaml` (statistical gate) and `audit.yaml` (every threshold, seed and path the data audit uses).
 - `docs/data_card.md`, `docs/writeup.md`: what's in the eval cache, and the full technical writeup with the self-critique section.
 - `examples/demo_report/`: a committed sample report built entirely from synthetic fixtures.
+
+## Running the data audit
+
+```
+uv pip install -r requirements-audit.txt     # pinned versions used for the real-data run
+uv pip install -e . --no-deps                # makes e2egate importable; the notebook edits no sys.path
+make install-hooks                           # strips camera frames from notebook outputs at commit
+make audit                                   # jupyter nbconvert --execute --inplace notebooks/01_data_audit.ipynb
+make lint && python -m pytest                # ruff, then the whole suite (pytest finds src/ itself)
+```
+
+The notebook reads the cache at `data/cache` (or `E2E_CACHE_DIR`); without one it runs on a labelled synthetic stand-in (force it with `E2E_EDA_FORCE_SYNTHETIC=1`). Thresholds and seeds are in `configs/audit.yaml`. On a real run it writes the unsuppressed tables to `data/audit_raw/` (gitignored) and `docs/data_audit_findings.md`.
 
 ## Conventions
 
@@ -71,7 +85,7 @@ Every markdown and code file contains only ASCII characters, enforced by `tests/
 
 The real-data path uses two Python environments: `env-data` (Linux/WSL2, TensorFlow plus official Waymo tooling, needed for Phase 1 ingest) and `env-model` (PyTorch, needed for the three VLM prediction runs). The RFS scorer and the entire statistical gate need neither; they run in the plain repo venv. Artifacts flow between environments as parquet or JSON files.
 
-Nothing large lives in git. Raw data, caches, model weights, and real-data-derived reports are gitignored and reproduced via `scripts/`. Synthetic fixtures and their outputs (`examples/demo_report/`, `notebooks/`) are small and committed.
+Nothing large lives in git. Raw data, caches, model weights, and real-data-derived reports are gitignored and reproduced via `scripts/`. Synthetic fixtures and their outputs (`examples/demo_report/`, `notebooks/02_gate_walkthrough.ipynb`) are small and committed. The deliberate exceptions are `notebooks/01_data_audit.ipynb`, `docs/data_audit_findings.md`, `notebooks/03_eda_and_results.ipynb` and `docs/figures/`: their saved outputs come from the real cache, and contain only aggregate charts and tables plus six anonymous example scenarios (no scenario IDs, no camera frames). `tests/test_eda_notebook.py` and `tests/test_data_audit_notebook.py` check that the committed outputs carry no scenario identifiers or local paths; the audit notebook additionally suppresses small cells (`<5`) in every table and has its camera-frame cells' outputs removed by a pre-commit hook (`make install-hooks`). If you reuse them, the Waymo Dataset License Agreement for Non-Commercial Use still applies.
 
 ## License and attribution
 

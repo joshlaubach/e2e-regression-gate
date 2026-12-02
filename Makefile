@@ -1,7 +1,7 @@
 # e2e-regression-gate build targets. The Makefile is the WSL2/Linux entry
 # point; on Windows, call the same python modules directly.
 
-.PHONY: help demo data predict score gate report test
+.PHONY: help demo data predict score gate report test install-hooks audit lint
 
 PY ?= python
 
@@ -14,6 +14,9 @@ help:
 	@echo "  gate     Phase 3: run the statistical regression gate"
 	@echo "  report   Phase 4: render the regression report"
 	@echo "  test     Run the test suite (includes ASCII compliance)"
+	@echo "  install-hooks  Install the pre-commit hook that strips camera frames from notebooks"
+	@echo "  audit    Run the data-audit notebook in place (needs the real cache, else synthetic)"
+	@echo "  lint     ruff check + format check on the audit code and tests"
 
 demo:
 	$(PY) scripts/run_demo.py
@@ -51,3 +54,16 @@ report:
 
 test:
 	$(PY) -m pytest -q
+
+install-hooks:
+	cp scripts/pre-commit .git/hooks/pre-commit
+	chmod +x .git/hooks/pre-commit
+
+audit:
+	jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_audit.ipynb
+
+AUDIT_FILES = src/e2egate/audit src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py notebooks/01_data_audit.ipynb tests/conftest.py tests/test_audit_*.py tests/test_disclosure.py tests/test_data_audit_notebook.py scripts/dev/notebook_outputs.py tests/test_notebook_outputs.py
+
+lint:
+	ruff check $(AUDIT_FILES)
+	ruff format --check $(AUDIT_FILES)

@@ -1,0 +1,138 @@
+"""Small-cell suppression for tables shown in the data-audit notebook.
+
+The Waymo data is licensed and this repo is public. A count of 1 to 4 scenarios
+nearly names a scene, so anything shown is suppressed below a threshold while
+the true table is written to a gitignored folder (``shown``).
+
+Rules: counts under MIN_COUNT show as "<5" (zero too: "exactly 0" next to a
+known total gives the other cell away); group statistics need n >= MIN_STAT;
+min/max need n >= MIN_EXTREME; hidden cells beside a shown total also hide
+their smallest shown neighbour until subtraction cannot recover a sum under 5.
+"""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+MIN_COUNT = 5
+MIN_STAT = 5
+MIN_EXTREME = 20
+_TOTAL_LABELS = ("Total", "All")
+HIDDEN = f"<{MIN_COUNT}"
+HIDDEN_EXTREME = f"<{MIN_EXTREME}"
+WITHHELD = "withheld"  # hidden only so a hidden neighbour cannot be recovered; the value itself may be large
+
+
+def _protect_line(out: pd.DataFrame, df: pd.DataFrame, cells: list, total: float) -> None:
+    """Keep the hidden cells of one row/column from being recovered by subtracting the
+    shown ones from the shown total: while that recoverable sum is below MIN_COUNT, also
+    hide the smallest shown cell on the line."""
+    while True:
+        hidden = [c for c in cells if out.loc[c] in (HIDDEN, WITHHELD)]
+        shown_cells = [c for c in cells if out.loc[c] not in (HIDDEN, WITHHELD)]
+        if not hidden or not shown_cells:
+            return
+        if total - sum(df.loc[c] for c in shown_cells) >= MIN_COUNT:
+            return
+        out.loc[min(shown_cells, key=lambda c: df.loc[c])] = WITHHELD
+
+
+def suppress_counts(df: pd.DataFrame) -> pd.DataFrame:
+    """Hide count cells below MIN_COUNT; leave ``df`` untouched."""
+    out = df.astype(object).copy()
+    data_rows = [r for r in df.index if r not in _TOTAL_LABELS]
+    data_cols = [c for c in df.columns if c not in _TOTAL_LABELS]
+    for r in data_rows:
+        for c in data_cols:
+            if df.loc[r, c] < MIN_COUNT:
+                out.loc[r, c] = HIDDEN
+    total_col = next((c for c in df.columns if c in _TOTAL_LABELS), None)
+    total_row = next((r for r in df.index if r in _TOTAL_LABELS), None)
+    if total_col is not None:
+        for r in data_rows:
+            _protect_line(out, df, [(r, c) for c in data_cols], df.loc[r, total_col])
+    if total_row is not None:
+        for c in data_cols:
+            _protect_line(out, df, [(r, c) for r in data_rows], df.loc[total_row, c])
+    # A shown Total under the threshold would itself give away the sum of the hidden cells.
+    if total_col is not None:
+        for r in data_rows:
+            if df.loc[r, total_col] < MIN_COUNT:
+                out.loc[r, total_col] = HIDDEN
+    if total_row is not None:
+        for c in data_cols:
+            if df.loc[total_row, c] < MIN_COUNT:
+                out.loc[total_row, c] = HIDDEN
+        if total_col is not None and df.loc[total_row, total_col] < MIN_COUNT:
+            out.loc[total_row, total_col] = HIDDEN
+    return out
+
+
+def suppress_stats(df: pd.DataFrame, n_col: str = "n") -> pd.DataFrame:
+    """Hide a group's statistics when n < MIN_STAT, and its min/max when n < MIN_EXTREME."""
+    out = df.astype(object).copy()
+    small = df[n_col] < MIN_STAT
+    out.loc[small, :] = HIDDEN
+    mid = (~small) & (df[n_col] < MIN_EXTREME)
+    for col in df.columns:
+        if str(col).lower().endswith(("min", "max")):
+            out.loc[mid, col] = HIDDEN_EXTREME
+    return out
+
+
+def bad_label(n_bad: int) -> str:
+    """Integrity-check result: "none found" is the point of the check and
+    identifies nothing; 1 to 4 offenders would point at specific scenes."""
+    if n_bad == 0:
+        return "none found"
+    return HIDDEN if n_bad < MIN_COUNT else str(n_bad)
+
+
+def shown(df: pd.DataFrame, name: str, kind: str = "counts", raw_dir: Path | str | None = None) -> pd.DataFrame:
+    """Write the true table to ``raw_dir/name.csv`` (if given), return the safe copy."""
+    if kind not in ("counts", "stats"):
+        raise ValueError(f"kind must be 'counts' or 'stats', got {kind!r}")
+    if raw_dir is not None:
+        Path(raw_dir).mkdir(parents=True, exist_ok=True)
+        df.to_csv(Path(raw_dir) / f"{name}.csv")
+    return suppress_counts(df) if kind == "counts" else suppress_stats(df)
+
+
+def clear_frame_outputs(nb: dict) -> dict:
+    """Return a copy of a notebook dict with the outputs of ``frames``-tagged cells emptied."""
+    out = copy.deepcopy(nb)
+    for cell in out["cells"]:
+        if "frames" in cell.get("metadata", {}).get("tags", []):
+            cell["outputs"] = []
+            cell["execution_count"] = None
+    return out
+
+
+def with_totals(df: pd.DataFrame) -> pd.DataFrame:
+    """Add a Total column and a Total row, so suppression can protect each row and column."""
+    out = df.copy()
+    out["Total"] = out.sum(axis=1)
+    out.loc["Total"] = out.sum()
+    return out
+
+
+def count_text(value: int) -> str:
+    """A count for prose: 0 is stated as "none", 1 to 4 are hidden as "<5"."""
+    value = int(value)
+    return "none" if value == 0 else (HIDDEN if value < MIN_COUNT else str(value))
+
+
+def share_text(count: int, total: int) -> str:
+    """A share for prose, as a percentage; hidden like count_text when the count is small."""
+    count = int(count)
+    return count_text(count) if count < MIN_COUNT else f"{count / total:.1%}"
+
+
+def mask_share_text(mask: np.ndarray) -> str:
+    """Share of True entries of a boolean array, hidden when fewer than MIN_COUNT are True."""
+    mask = np.asarray(mask)
+    return share_text(mask.sum(), mask.size)

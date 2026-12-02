@@ -1,0 +1,21 @@
+# Exact versions used for the real-data run of notebooks/01_data_audit.ipynb
+# (WSL2 env-eda, CPython 3.12.13). The tests also pass on the newer-Python Windows
+# venv, so these are the reproducible reference, not a hard minimum.
+#
+#   uv venv env-eda --python 3.12
+#   uv pip install -r requirements-audit.txt --python env-eda/bin/python
+#   uv pip install -e . --no-deps --python env-eda/bin/python
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+scipy==1.18.1
+pyyaml==6.0.4
+pillow==13.0.0
+matplotlib==3.11.2
+ipython==9.19.1
+ipykernel==7.4.0
+jupyter-client==8.10.0
+nbclient==0.11.0
+nbformat==5.11.1
+pytest==9.2.0
+ruff==0.17.6

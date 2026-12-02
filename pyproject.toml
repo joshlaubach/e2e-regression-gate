@@ -33,16 +33,29 @@ dependencies = [
 
 [project.optional-dependencies]
 # Report rendering, the demo, `make gate` / `make report` and the notebook.
-# >=3.9 because report/plots.py calls Axes.boxplot(tick_labels=...), added in
-# matplotlib 3.9 (the old core pin of >=3.8 was one minor version too low).
+# >=3.10: report/plots.py calls Axes.boxplot(tick_labels=...) (added in 3.9; the
+# old core pin of >=3.8 was one minor version too low) and the EDA notebook uses
+# boxplot(orientation="horizontal") (added in 3.10; vert=False is deprecated in
+# 3.11).
 report = [
-    "matplotlib>=3.9",
+    "matplotlib>=3.10",
+    "seaborn>=0.13",  # only the EDA notebook (notebooks/03_eda_and_results.ipynb)
+]
+# Data audit (notebooks/01_data_audit.ipynb, src/e2egate/audit/): see requirements-audit.txt for
+# the exact versions the real-data run used.
+audit = [
+    "matplotlib>=3.10",
+    "pillow>=11",
+    "ipython>=8",
 ]
 dev = [
     "pytest>=8",
+    "pillow>=11",
+    "ipython>=8",
     "jupyter>=1",
     "nbclient>=0.10",
-    "matplotlib>=3.9",
+    "matplotlib>=3.10",
+    "seaborn>=0.13",
 ]
 # env-data (Linux/WSL2 only, Python 3.10): official Waymo tooling. The
 # waymo-open-dataset package pins its own TensorFlow. Install with:
@@ -86,3 +99,17 @@ packages = ["src/e2egate"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import e2egate from this checkout's src/ whatever else is pip-installed.
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY"]
+ignore = ["E501"]  # long f-string note text is kept on one line on purpose
+
+[tool.ruff.lint.isort]
+known-first-party = ["e2egate"]

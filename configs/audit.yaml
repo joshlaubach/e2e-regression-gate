@@ -1,0 +1,106 @@
+# Settings for the data audit (notebooks/01_data_audit.ipynb, src/e2egate/audit/).
+# Every threshold, seed and path the audit uses lives here. Units are in the key
+# name (_s seconds, _m metres, _mps m/s, _mps2 m/s^2, _rad radians, _deg degrees).
+# Time and position conventions: ego frame at t = 0 (x forward, y left, origin at
+# the rear axle), history at t <= 0, future at t > 0, 4 Hz.
+
+seed: 2026
+
+# Relative paths are resolved against the repository root.
+# E2E_CACHE_DIR overrides cache_dir; E2E_EDA_FORCE_SYNTHETIC=1 forces the synthetic stand-in.
+paths:
+  cache_dir: data/cache
+  raw_dir: data/audit_raw
+  findings_doc: docs/data_audit_findings.md
+
+cameras: [FRONT_LEFT, FRONT, FRONT_RIGHT, SIDE_LEFT, SIDE_RIGHT, REAR_LEFT, REAR, REAR_RIGHT]
+
+# Scenarios per type in the synthetic stand-in (the real bucket sizes, docs/data_card.md).
+synthetic_counts:
+  Intersection: 116
+  Foreign Object Debris: 78
+  Cyclists: 71
+  Pedestrians: 52
+  Multi-Lane Maneuvers: 42
+  Single-Lane Maneuvers: 38
+  Special Vehicles: 25
+  Others: 22
+  Cut-ins: 20
+  Construction: 15
+  Spotlight: 0
+
+# Scenarios fully re-read (JSON and JPEGs) to time loading.
+timing_sample_size: 30
+
+integrity:
+  expected_dt_s: 0.25
+  dt_tolerance_s: 0.001
+  time_zero_tolerance_s: 0.000001
+  past_horizon_tolerance_s: 0.000001
+  origin_tolerance_m: 0.5
+  max_speed_mps: 45
+  max_accel_mps2: 12
+  teleport_speed_mps: 60
+  heading_tolerance_rad: 0.000001
+  min_rater_trajectories: 3
+  score_min: 0
+  score_max: 10
+  unit_check_min_speed_mps: 1.0
+
+images:
+  reduce_factor: 4          # JPEG draft decode at 1/4 size for the statistics
+  saturated_level: 250      # grey level (0-255) counted as blown out
+  dark_level: 10            # grey level counted as black
+  low_detail_note: 15       # Laplacian-variance level quoted in the section 5 note
+
+motion:
+  lateral_min_speed_mps: 1.0   # below this, lateral acceleration is set to 0
+
+maneuver:
+  heading_window_steps: 4      # end heading = last 4 steps (1 s at 4 Hz) of the future
+  stopped_speed_mps: 0.5
+  stopped_path_m: 2.0
+  moving_speed_mps: 1.0
+  end_stopped_speed_mps: 0.5
+  pull_away_speed_mps: 1.0
+  turn_deg: 30
+  straight_deg: 15
+  lateral_shift_m: 2.5
+  min_path_m: 3.0
+  wide_lateral_m: 5.0          # note 4: share ending this far to one side
+
+# Scenario-tag proxies. Anchored to the real front-camera distribution: brightness is
+# bimodal (dark mode below ~40, day mode above ~150); sky alone saturates 30% of frames.
+tags:
+  dark_brightness: 60.0
+  glare_fraction: 0.5
+  low_detail: 100.0
+  stationary_speed_mps: 0.5
+  stationary_note_speed_mps: 0.05
+  fast_speed_mps: 15
+  hard_braking_mps2: -3.0
+  common_types: 3              # "the N most common scenario types" in the section 8 note
+
+mining:
+  knn_neighbors: 5
+  outlier_percentile: 98
+  near_duplicate_distance: 0.001
+
+resampling:
+  bootstrap_resamples: 2000
+  ci_percentiles: [2.5, 97.5]
+  icc_min_group_size: 2
+
+examples:
+  n_random: 4                  # anonymous example scenarios A-D
+
+plots:
+  blue: "#257de0"
+  orange: "#f47230"
+  gray: "#8c8c8c"
+  grid: "#e7e7e7"
+  dpi: 100
+  bins_summary: 30
+  bins_motion: 60
+  pca_alpha: 0.85
+  pca_markers: "os^vD*Pxo+"
