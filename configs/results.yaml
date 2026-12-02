@@ -1,0 +1,87 @@
+# Settings for the results notebook (src/e2egate/results/).
+# Model ids, colours, seeds and synthetic-fallback parameters that the notebook
+# used to hard-code in cells 1 to 4. Relative paths resolve against the repo root.
+# E2E_CACHE_ROOT overrides paths.cache_dir; E2E_EDA_FORCE_SYNTHETIC=1 forces the
+# synthetic stand-in.
+
+seed: 2026
+
+paths:
+  cache_dir: data/cache
+  scores_dir: data/scores
+  predictions_dir: data/predictions
+  figures_dir: docs/figures
+
+# Scenarios per type in the synthetic stand-in (the real bucket sizes, docs/data_card.md).
+synthetic_counts:
+  Intersection: 116
+  Foreign Object Debris: 78
+  Cyclists: 71
+  Pedestrians: 52
+  Multi-Lane Maneuvers: 42
+  Single-Lane Maneuvers: 38
+  Special Vehicles: 25
+  Others: 22
+  Cut-ins: 20
+  Construction: 15
+  Spotlight: 0
+
+# One entry per role, in display order. linestyle is a matplotlib line style.
+roles:
+  kinematic:
+    label: Kinematic floor
+    color: "#8c8c8c"
+    linestyle: "--"
+    real_model_id: kinematic
+    synthetic_model_id: kinematic
+  champion:
+    label: Champion (bf16)
+    color: "#257de0"
+    linestyle: "-"
+    real_model_id: qwen_zs_bf16
+    synthetic_model_id: demo_champion
+  replicate:
+    label: A/A replicate
+    color: "#00b894"
+    linestyle: "-"
+    real_model_id: qwen_zs_bf16_rep
+    synthetic_model_id: demo_champion_rep
+  candidate:
+    label: Candidate (int4)
+    color: "#f47230"
+    linestyle: "-"
+    real_model_id: qwen_zs_int4
+    synthetic_model_id: demo_candidate
+
+# Synthetic noisy models. wobble_m is the std (metres) of the Gaussian noise added
+# to each logged-future waypoint; fail_rate is the share of scenarios with no
+# parseable answer. The replicate copies the champion rows (greedy decoding makes
+# the real A/A replicate bit-identical) and only changes its seed.
+synthetic_models:
+  champion:
+    seed: 1
+    wobble_m: 1.2
+    fail_rate: 0.13
+    worse_clusters: []
+    worse_wobble_m: 0.0
+  candidate:
+    seed: 3
+    wobble_m: 1.2
+    fail_rate: 0.28
+    worse_clusters: [Foreign Object Debris]
+    worse_wobble_m: 3.5
+synthetic_replicate_seed: 2
+synthetic_inference_ms: 1.0
+synthetic_failure_text: "<no usable answer>"
+
+palette:
+  ink: "#191919"
+  ink2: "#666666"
+  grid: "#e7e7e7"
+  axis: "#c2c2c2"
+  box_face: "#9dc8f7"
+  seq_blue: ["#cce3fd", "#338ced", "#0e3d7e"]
+
+plots:
+  screen_dpi: 110
+  save_dpi: 150
