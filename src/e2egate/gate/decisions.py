@@ -41,6 +41,9 @@ PASS = "PASS"
 FAIL = "FAIL"
 INCONCLUSIVE = "INCONCLUSIVE"
 ANNOTATION_SUBMARGIN = "statistically detectable regression, smaller than margin"
+ANNOTATION_PASS_N_TOO_SMALL = (
+    "CI clears the margin but n is below the minimum for a PASS claim"
+)
 
 # Floating-point slack when comparing a CI bound to the -delta margin; matches
 # gate/stats.py's _TOL and gate/power.py's _MDE_TOL.
@@ -203,7 +206,13 @@ def failure_transition_summary(
     )
 
 
-def decide_zone(lo: float, hi: float, delta: float) -> tuple[str, Optional[str]]:
+def decide_zone(
+    lo: float,
+    hi: float,
+    delta: float,
+    n: Optional[int] = None,
+    n_pass_min: int = 0,
+) -> tuple[str, Optional[str]]:
     """The three-zone decision rule (PLAN.md Section 6.2), applied to an
     already-computed CI `[lo, hi]` for the mean paired difference.
     Bypassable in tests without touching bootstrap/permutation code at
@@ -213,8 +222,16 @@ def decide_zone(lo: float, hi: float, delta: float) -> tuple[str, Optional[str]]
     margin (INCONCLUSIVE): the mean of n copies of -delta is not
     bit-identical to -delta (it is off by 1 ulp for some n, in either
     direction), so a bare `lo > -delta` flips between PASS and FAIL on
-    rounding noise."""
+    rounding noise.
+
+    A PASS also needs `n >= n_pass_min` (when `n` is given). PASS is the
+    safety claim, and at small n the bootstrap CI's false-PASS rate at the
+    margin is many times nominal (see configs/gate.yaml): a group that
+    clears the margin but is too small to certify is INCONCLUSIVE, with an
+    annotation saying why. FAIL is never gated by n."""
     if lo > -delta + _MARGIN_TOL:
+        if n is not None and n < n_pass_min:
+            return INCONCLUSIVE, ANNOTATION_PASS_N_TOO_SMALL
         annotation = ANNOTATION_SUBMARGIN if hi < 0 else None
         return PASS, annotation
     if hi < -delta - _MARGIN_TOL:
@@ -304,9 +321,12 @@ def _compute_group(
         rng=rng_perm,
     )
 
-    verdict, annotation = decide_zone(ci.lo, ci.hi, config.delta_rfs)
+    verdict, annotation = decide_zone(
+        ci.lo, ci.hi, config.delta_rfs, n=n, n_pass_min=config.n_pass_min
+    )
     sensitivity = {
-        delta: decide_zone(ci.lo, ci.hi, delta)[0] for delta in config.delta_sensitivity
+        delta: decide_zone(ci.lo, ci.hi, delta, n=n, n_pass_min=config.n_pass_min)[0]
+        for delta in config.delta_sensitivity
     }
 
     alpha_corrected = config.alpha / m

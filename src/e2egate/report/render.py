@@ -176,6 +176,18 @@ def _banner(gate_result: decisions.GateResult) -> tuple[str, str]:
             f"{', '.join(gate_result.blocking_groups)} (Overall and/or a "
             "safety-critical bucket did not clear PASS)."
         )
+        by_group = dict(zip(gate_result.table["group"], gate_result.table["annotation"]))
+        floored = [
+            g
+            for g in gate_result.blocking_groups
+            if by_group.get(g) == decisions.ANNOTATION_PASS_N_TOO_SMALL
+        ]
+        if floored:
+            why += (
+                " Held back by the sample-size floor, not by the data disagreeing: "
+                f"{', '.join(floored)} cleared the margin but have too few scenarios "
+                "to be certified PASS."
+            )
     return rec, why
 
 
@@ -283,7 +295,9 @@ def _md_power_section(table_df: pd.DataFrame, delta: float) -> str:
         "'nonzero differences' column shows how many of the group's paired "
         "differences are not exactly tied at zero; a group with very few can be "
         "structurally unable to reject at any effect size, which the MDE alone "
-        "would otherwise read as merely 'large'.",
+        "would otherwise read as merely 'large'. That flag describes the sign-flip "
+        "permutation diagnostic, not the verdict: the verdict comes from the "
+        "confidence interval, so it is not a statement that the verdict cannot be FAIL.",
         "",
         "| Group | n | Nonzero differences | MDE | Structurally underpowered |",
         "|---|---|---|---|---|",
@@ -740,7 +754,9 @@ formula; a group whose MDE is much larger than the non-inferiority margin (delta
 cannot rule a real regression in or out with confidence yet, even where its current verdict reads
 PASS. The "nonzero differences" column shows how many of the group's paired differences are not
 exactly tied at zero; a group with very few can be structurally unable to reject at any effect
-size, which the MDE alone would otherwise read as merely "large".</p>
+size, which the MDE alone would otherwise read as merely "large". That flag describes the
+sign-flip permutation diagnostic, not the verdict: the verdict comes from the confidence
+interval, so it is not a statement that the verdict cannot be FAIL.</p>
 {_html_power_table(table)}
 
 <h2>What would change this verdict</h2>
