@@ -24,6 +24,7 @@ MIN_EXTREME = 20
 _TOTAL_LABELS = ("Total", "All")
 HIDDEN = f"<{MIN_COUNT}"
 HIDDEN_EXTREME = f"<{MIN_EXTREME}"
+NEARLY_ALL = "nearly all"  # a share whose complement is under MIN_COUNT
 WITHHELD = "withheld"  # hidden only so a hidden neighbour cannot be recovered; the value itself may be large
 
 
@@ -127,12 +128,21 @@ def count_text(value: int) -> str:
 
 
 def share_text(count: int, total: int) -> str:
-    """A share for prose, as a percentage; hidden like count_text when the count is small."""
-    count = int(count)
-    return count_text(count) if count < MIN_COUNT else f"{count / total:.1%}"
+    """A share for prose, as a percentage.
+
+    Hidden like count_text when the count is small, and also when the complement
+    (total minus count) is 1 to 4: "98.0%" of 100 would name the other 2. A complement
+    of 0 is shown as 100.0%, as zero is stated elsewhere ("none").
+    """
+    count, total = int(count), int(total)
+    if count < MIN_COUNT:
+        return count_text(count)
+    rest = total - count
+    return NEARLY_ALL if 0 < rest < MIN_COUNT else f"{count / total:.1%}"
 
 
 def mask_share_text(mask: np.ndarray) -> str:
-    """Share of True entries of a boolean array, hidden when fewer than MIN_COUNT are True."""
+    """Share of True entries of a boolean array, hidden when fewer than MIN_COUNT are True
+    or fewer than MIN_COUNT are False."""
     mask = np.asarray(mask)
     return share_text(mask.sum(), mask.size)
