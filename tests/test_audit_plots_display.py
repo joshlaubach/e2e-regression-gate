@@ -120,7 +120,7 @@ def test_findings_are_ordered_by_section_number_and_stated_thresholds_match_disc
 
 def test_write_findings_writes_ascii_and_replaces_other_characters(tmp_path):
     report = display.AuditReport(real=True, raw_dir=None)
-    report.note("2", "café")
+    report.note("2", "caf\u00e9")
     target = tmp_path / "findings.md"
     report.write_findings(target, "findings.md")
     assert target.read_bytes().isascii() and "caf?" in target.read_text(encoding="ascii")

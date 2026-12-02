@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from e2egate.data import cache, index as index_mod
-
+from e2egate.data import cache
+from e2egate.data import index as index_mod
 
 # ---------------------------------------------------------------------------
 # frame_filename / parse_frame_filename
@@ -59,14 +59,8 @@ def _make_record(scenario_id: str = "scn-0001", cluster: str = "Construction"):
             cache.EgoStep(t_offset_s=0.0, x=0.0, y=0.0, heading_rad=0.0, speed_mps=4.0),
         ),
     )
-    gt = cache.GroundTruthTrajectory(
-        waypoints=(cache.Waypoint(t_offset_s=0.25, x=1.0, y=0.0, z=0.0),)
-    )
-    raters = (
-        cache.RaterTrajectory(
-            score=8.0, waypoints=(cache.Waypoint(t_offset_s=0.25, x=1.1, y=0.0, z=0.0),)
-        ),
-    )
+    gt = cache.GroundTruthTrajectory(waypoints=(cache.Waypoint(t_offset_s=0.25, x=1.0, y=0.0, z=0.0),))
+    raters = (cache.RaterTrajectory(score=8.0, waypoints=(cache.Waypoint(t_offset_s=0.25, x=1.1, y=0.0, z=0.0),)),)
     frames = (
         cache.FrameRef(camera="FRONT_LEFT", offset_s=0.0, data=b"\x00\x01\x02"),
         cache.FrameRef(camera="FRONT", offset_s=0.0, data=b"\x03\x04\x05"),
@@ -140,7 +134,7 @@ def test_ego_history_speed_at_t0_is_last_step():
 def test_ego_history_speed_at_t0_raises_on_empty_steps():
     ego = cache.EgoHistory(routing_command="GO_STRAIGHT", steps=())
     with pytest.raises(ValueError):
-        ego.speed_at_t0_mps
+        _ = ego.speed_at_t0_mps
 
 
 def test_list_scenario_ids_empty_cache_returns_empty_list(tmp_path):
