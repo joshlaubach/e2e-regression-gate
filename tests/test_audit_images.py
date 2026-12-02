@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import weakref
 
 import numpy as np
 import pandas as pd
@@ -96,3 +97,44 @@ def test_camera_table_summarises_size_and_counts():
     assert images.low_detail_counts(table, 10.0).to_dict() == {"F": 1, "R": 1}
     pivot = images.brightness_by_scenario(table)
     assert pivot.loc[0, "R"] == 50.0 and np.isnan(pivot.loc[1, "R"])
+
+
+def test_identical_frames_inside_one_scenario_are_not_a_duplicate_group(tmp_path, audit_cfg):
+    same = _jpeg(100, noise=10, seed=1)
+    _write_frame(tmp_path, "s0", "FRONT", same)
+    _write_frame(tmp_path, "s0", "REAR", same)  # two cameras of the SAME scenario share bytes
+    _write_frame(tmp_path, "s1", "FRONT", _jpeg(180, noise=10, seed=3))
+    profile = images.profile_images(tmp_path, ["s0", "s1"], audit_cfg.images)
+    assert profile.duplicate_groups == 0
+
+
+def test_full_resolution_levels_decodes_one_frame_at_a_time(tmp_path, audit_cfg, monkeypatch):
+    import gc
+
+    class Tracked(np.ndarray):
+        pass
+
+    for name, level in (("a", 40), ("b", 120), ("c", 220), ("d", 90)):
+        _write_frame(tmp_path, name, "FRONT", _jpeg(level))
+    real_load = images.load_gray
+    seen: list = []
+    alive_at_each_call: list[int] = []
+
+    def tracking_load(source, reduce_factor):
+        gc.collect()
+        alive_at_each_call.append(sum(ref() is not None for ref in seen))
+        gray, size = real_load(source, reduce_factor)
+        tracked = gray.view(Tracked)
+        seen.append(weakref.ref(tracked))
+        return tracked, size
+
+    monkeypatch.setattr(images, "load_gray", tracking_load)
+    brightness, _ = images.full_resolution_levels(tmp_path, ["a", "b", "c", "d"], "FRONT", audit_cfg.images)
+    assert max(alive_at_each_call) <= 1  # at most the frame just finished, never a growing pile
+    assert brightness.shape == (4,)
+
+
+def test_frame_path_for_a_missing_camera_raises_file_not_found(tmp_path):
+    _write_frame(tmp_path, "a", "FRONT", _jpeg(40))
+    with pytest.raises(FileNotFoundError, match="REAR"):
+        images.frame_path(tmp_path, "a", "REAR")
