@@ -1,8 +1,29 @@
 #!/usr/bin/env bash
 # Strip camera-frame outputs from staged notebooks (Waymo license; public repo).
 # Install with: make install-hooks
-set -e
-for nb in $(git diff --cached --name-only --diff-filter=AMR | grep '\.ipynb$' || true); do
-  python scripts/strip_frame_outputs.py "$nb"
-  git add "$nb"
+# Handles file names with spaces (NUL-separated list) and covers added, copied,
+# modified and renamed notebooks.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+# Prefer the interpreter named by $PYTHON, then python3, then python.
+py=""
+for candidate in "${PYTHON:-}" python3 python; do
+  if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c "import sys" >/dev/null 2>&1; then
+    py="$candidate"
+    break
+  fi
 done
+if [ -z "$py" ]; then
+  echo "pre-commit: no working python found (set PYTHON)" >&2
+  exit 1
+fi
+
+git diff --cached --name-only -z --diff-filter=ACMR -- '*.ipynb' |
+  while IFS= read -r -d '' nb; do
+    "$py" scripts/strip_frame_outputs.py "$nb"
+    git add -- "$nb"
+  done
