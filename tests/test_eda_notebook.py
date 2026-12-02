@@ -51,6 +51,7 @@ def executed_notebook():
     before = sorted(p.name for p in FIGURES.glob("*")) if FIGURES.exists() else []
     mp = pytest.MonkeyPatch()
     mp.setenv("E2E_EDA_FORCE_SYNTHETIC", "1")
+    mp.setenv("PYTHONPATH", str(REPO_ROOT / "src"))  # the kernel imports e2egate from this checkout
     try:
         nb = nbformat.read(NOTEBOOK, as_version=4)
         NotebookClient(
