@@ -131,3 +131,44 @@ def test_seed_everything_pins_global_generators():
 def test_full_read_timing_is_positive(audit_session):
     ids = list(audit_session.index["scenario_id"])
     assert loading.full_read_milliseconds(audit_session.cache_root, ids, 3) > 0
+
+
+def test_synthetic_frames_are_written_in_sorted_file_order(small_cfg, tmp_path, monkeypatch):
+    first = loading._build_synthetic_cache(tmp_path / "a", small_cfg)
+    original = type(tmp_path).iterdir
+
+    def reversed_iterdir(self):  # a file system may list in any order
+        return iter(sorted(original(self), reverse=True))
+
+    monkeypatch.setattr(type(tmp_path), "iterdir", reversed_iterdir)
+    second = loading._build_synthetic_cache(tmp_path / "b", small_cfg)
+    sid = first["scenario_id"].iloc[0]
+    for name in sorted(p.name for p in cache.frames_dir(tmp_path / "a", sid).glob("*.jpg")):
+        assert (cache.frames_dir(tmp_path / "a", sid) / name).read_bytes() == (
+            cache.frames_dir(tmp_path / "b", sid) / name
+        ).read_bytes()
+    assert first.equals(second)
+
+
+def test_loading_an_empty_index_is_a_clear_error(audit_session):
+    with pytest.raises(ValueError, match="no scenarios"):
+        loading.load_arrays(audit_session.cache_root, audit_session.index.iloc[:0])
+
+
+def test_loading_a_cache_with_no_rater_trajectories_is_a_clear_error(audit_session, tmp_path):
+    record = cache.read_scenario(audit_session.cache_root, audit_session.index["scenario_id"].iloc[0])
+    cache.write_scenario(tmp_path, type(record)(**{**record.__dict__, "rater_trajectories": ()}))
+    with pytest.raises(ValueError, match="rater"):
+        loading.load_arrays(tmp_path, audit_session.index.iloc[:1])
+
+
+def test_full_read_timing_divides_by_the_scenarios_actually_read(audit_session, monkeypatch):
+    ids = list(audit_session.index["scenario_id"])[:2]
+    ticks = iter([0.0, 1.0])
+    monkeypatch.setattr(loading.time, "perf_counter", lambda: next(ticks))
+    assert loading.full_read_milliseconds(audit_session.cache_root, ids, 5) == pytest.approx(500.0)
+
+
+def test_full_read_timing_with_nothing_to_read_is_a_clear_error(audit_session):
+    with pytest.raises(ValueError, match="no scenarios"):
+        loading.full_read_milliseconds(audit_session.cache_root, [], 3)
