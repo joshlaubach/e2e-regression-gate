@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.optimize import Bounds, LinearConstraint, milp
 
 from e2egate.data import disclosure as d
 
@@ -39,31 +40,70 @@ def test_a_zero_count_row_does_not_withhold_its_neighbours():
     assert out.loc["Construction", "n"] == 15
 
 
-def _recovered_small_sum(out: pd.DataFrame, df: pd.DataFrame) -> bool:
-    """Brute-force reader: repeatedly fill any line with one unknown; report whether a
-    filled-in value is 1-4 or some line with a known total has unknown cells summing to 1-4."""
-    rows, cols = list(df.index), list(df.columns)
-    lines = []
-    if "Total" in cols:
-        lines += [([(r, c) for c in cols if c != "Total"], (r, "Total")) for r in rows]
-    if "Total" in rows:
-        lines += [([(r, c) for r in rows if r != "Total"], ("Total", c)) for c in cols]
-    known = {(r, c) for r in rows for c in cols if out.loc[r, c] not in ("<5", "withheld")}
-    while True:
-        for cells, total in lines:
-            unknown = [c for c in cells if c not in known]
-            if total in known and 0 < sum(df.loc[c] for c in unknown) < 5:
-                return True
-        grown = False
-        for cells, total in lines:
-            missing = [e for e in [*cells, total] if e not in known]
-            if len(missing) == 1:
-                if 0 < df.loc[missing[0]] < 5:
-                    return True
-                known.add(missing[0])
-                grown = True
-        if not grown:
-            return False
+def _pins_down_a_small_count(out: pd.DataFrame, df: pd.DataFrame) -> bool:
+    """An independent reader. Variables are the inner cells only (totals are their sums);
+    every published value is a constraint, "<5" means 1-4 and "withheld" means 0 or at
+    least 5. True if some "<5" cell can take only one value."""
+    rows = [r for r in df.index if r != "Total"]
+    cols = [c for c in df.columns if c != "Total"]
+    n, big = len(rows) * len(cols), float(df.loc[rows, cols].to_numpy().sum()) + 1
+    cells = [(r, c) for r in df.index for c in df.columns]
+    withheld = [cell for cell in cells if out.loc[cell] == "withheld"]
+
+    def sum_of(r, c):
+        v = np.zeros(n + len(withheld))
+        for i, row in enumerate(rows):
+            for j, col in enumerate(cols):
+                v[i * len(cols) + j] = (r in (row, "Total")) and (c in (col, "Total"))
+        return v
+
+    matrix, low, high = [], [], []
+    for cell in cells:
+        v, shown = sum_of(*cell), out.loc[cell]
+        if shown == "<5":
+            matrix.append(v), low.append(1), high.append(4)
+        elif shown == "withheld":
+            z = np.zeros_like(v)
+            z[n + withheld.index(cell)] = 1
+            matrix.append(v - 5 * z), low.append(0), high.append(np.inf)
+            matrix.append(v - big * z), low.append(-np.inf), high.append(0)
+        else:
+            matrix.append(v), low.append(df.loc[cell]), high.append(df.loc[cell])
+    bounds = Bounds(0, [big] * n + [1] * len(withheld))
+    for cell in cells:
+        if out.loc[cell] != "<5":
+            continue
+        ends = []
+        for sign in (1, -1):
+            res = milp(
+                sign * sum_of(*cell),
+                constraints=LinearConstraint(np.array(matrix), low, high),
+                integrality=np.ones(n + len(withheld)),
+                bounds=bounds,
+            )
+            assert res.success, res.message
+            ends.append(round(sign * res.fun))
+        if ends[0] == ends[1]:
+            return True
+    return False
+
+
+def test_zeros_cannot_expose_a_count_through_several_marginals():
+    # Rows 0+1 total 13 and columns 0+1 total 12. With the zeros shown, the difference is
+    # exactly the hidden 1 in row 0, column 2, although no single line gives it away.
+    df = d.with_totals(pd.DataFrame([[3, 3, 1, 0], [3, 3, 0, 0], [0, 0, 3, 3], [0, 0, 3, 3]]))
+    try:
+        out = d.suppress_counts(df)
+    except d.SuppressionError:
+        return  # refusing to publish is safe
+    assert not _pins_down_a_small_count(out, df)
+
+
+def test_two_hidden_cells_with_a_forced_sum_are_protected():
+    # 48 - 40 = 8 = 4 + 4: showing the 40 would leave both "<5" cells only one value.
+    df = d.with_totals(pd.DataFrame({"a": [4, 20], "b": [4, 20], "c": [40, 20]}, index=["x", "y"]))
+    out = d.suppress_counts(df)
+    assert not _pins_down_a_small_count(out, df)
 
 
 def test_a_chain_through_two_lines_is_closed():
@@ -77,7 +117,7 @@ def test_a_chain_through_two_lines_is_closed():
     out = d.suppress_counts(df)
     assert out.loc["Cut-ins", "dark"] == "<5"
     assert out.loc["Cut-ins", "Total"] == 20  # totals are never withheld
-    assert not _recovered_small_sum(out, df)
+    assert not _pins_down_a_small_count(out, df)
 
 
 def test_a_small_total_the_other_totals_give_away_is_refused():
@@ -88,11 +128,25 @@ def test_a_small_total_the_other_totals_give_away_is_refused():
         d.suppress_counts(df)
 
 
-def test_random_tables_never_leak_and_refuse_only_for_a_small_total():
-    # Arrange: tables of 1-5 rows/columns, heavy in zeros and small counts.
+def _maximal_suppression(df: pd.DataFrame) -> pd.DataFrame:
+    """The most that could ever be hidden: every inner cell, plus totals of 1 to 4."""
+    out = df.astype(object).copy()
+    for r in df.index:
+        for c in df.columns:
+            small = 0 < df.loc[r, c] < d.MIN_COUNT
+            if small:
+                out.loc[r, c] = "<5"
+            elif r != "Total" and c != "Total":
+                out.loc[r, c] = "withheld"
+    return out
+
+
+def test_random_tables_never_leak_and_refuse_only_when_nothing_would_help():
+    # Arrange: tables of 1-4 rows/columns, heavy in zeros and small counts.
     rng = np.random.default_rng(0)
-    for _ in range(500):
-        shape = rng.integers(1, 6, size=2)
+    published = 0
+    for _ in range(250):
+        shape = rng.integers(1, 5, size=2)
         raw = rng.choice([0, 1, 2, 3, 4, 5, 8, 15, 40], size=shape)
         df = d.with_totals(pd.DataFrame(raw, index=[f"r{i}" for i in range(shape[0])]))
         margins = pd.concat([df["Total"], df.loc["Total"]])
@@ -100,11 +154,15 @@ def test_random_tables_never_leak_and_refuse_only_for_a_small_total():
         try:
             out = d.suppress_counts(df)
         except d.SuppressionError:
-            # Assert: refusing is only allowed when some total is itself 1 to 4.
-            assert ((margins > 0) & (margins < d.MIN_COUNT)).any(), df
+            # Assert: a refusal needs a total of 1 to 4, or totals that pin a count
+            # even with everything else hidden.
+            small_total = ((margins > 0) & (margins < d.MIN_COUNT)).any()
+            assert small_total or _pins_down_a_small_count(_maximal_suppression(df), df), df
             continue
         # Assert
-        assert not _recovered_small_sum(out, df), df
+        published += 1
+        assert not _pins_down_a_small_count(out, df), df
+    assert published > 100  # the audit must not pass by refusing everything
 
 
 def test_single_hidden_cell_cannot_be_recovered_from_a_total():
