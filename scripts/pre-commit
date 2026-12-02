@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Strip camera-frame outputs from staged notebooks (Waymo license; public repo).
+# Install with: make install-hooks
+set -e
+for nb in $(git diff --cached --name-only --diff-filter=AMR | grep '\.ipynb$' || true); do
+  python scripts/strip_frame_outputs.py "$nb"
+  git add "$nb"
+done
