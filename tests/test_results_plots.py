@@ -87,6 +87,11 @@ def test_apply_style_sets_the_screen_and_save_resolution(cfg):
     assert mpl.rcParams["axes.titlelocation"] == "left"
 
 
+def test_make_tag_labels_synthetic_runs_only():
+    assert plots.make_tag(real=True)("Title") == "Title"
+    assert plots.make_tag(real=False)("Title") == "[SYNTHETIC] Title"
+
+
 def test_headline_puts_the_title_through_the_tag_function():
     fig, ax = plt.subplots()
 

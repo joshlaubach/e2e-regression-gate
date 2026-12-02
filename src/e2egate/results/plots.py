@@ -93,6 +93,11 @@ def apply_style(cfg: ResultsConfig) -> None:
     )
 
 
+def make_tag(real: bool) -> TagFn:
+    """Title function: unchanged on real data, prefixed ``[SYNTHETIC]`` otherwise."""
+    return (lambda title: title) if real else (lambda title: f"[SYNTHETIC] {title}")
+
+
 def headline(ax, tag: TagFn, main: str, sub: str | None = None) -> None:
     """Tagged title, with an optional grey subtitle line above the axes."""
     ax.set_title(tag(main), pad=22 if sub else 8)

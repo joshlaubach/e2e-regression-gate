@@ -76,6 +76,11 @@ def summarize(df: pd.DataFrame) -> pd.Series:
     )
 
 
+def bucket_sizes(index: pd.DataFrame) -> pd.Series:
+    """Scenarios per bucket in canonical bucket order (0 for absent buckets)."""
+    return index["cluster"].value_counts().reindex(list(taxonomy.CLUSTERS), fill_value=0)
+
+
 def bucket_table(index: pd.DataFrame) -> pd.DataFrame:
     """Per-bucket size, ego-speed quartiles and rater-label share, in canonical bucket order."""
     table = (

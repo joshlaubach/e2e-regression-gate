@@ -80,6 +80,14 @@ def test_summarize_parsed_only_mean_is_nan_when_everything_failed():
     assert np.isnan(s["mean RFS, parsed only"])
 
 
+def test_bucket_sizes_counts_every_canonical_bucket_including_empty_ones(session):
+    sizes = analysis.bucket_sizes(session.index)
+
+    assert list(sizes.index) == list(taxonomy.CLUSTERS)
+    assert int(sizes.sum()) == len(session.index)
+    assert sizes["Spotlight"] == 0
+
+
 def test_bucket_table_covers_every_bucket_and_shares_sum_to_one(session):
     table = analysis.bucket_table(session.index)
 
