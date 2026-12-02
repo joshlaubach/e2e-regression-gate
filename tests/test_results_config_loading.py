@@ -168,3 +168,153 @@ def test_real_mode_prefers_a_scores_file_over_predictions(small_results_cfg, tmp
     session = loading.open_session(small_results_cfg, tmp_path, environ={"E2E_CACHE_ROOT": str(root)})
     scored = loading.load_scored(small_results_cfg, session)
     assert len(scored["kinematic"]) == 7
+
+
+# Golden values: produced by executing the ORIGINAL notebook cells 1-4 (before the port)
+# on the synthetic fallback with SMALL_COUNTS (40 scenarios) and seed 2026.
+GOLDEN_FAILED_IDS = {
+    "champion": [
+        "synthetic-cut-ins-0003",
+        "synthetic-cyclists-0002",
+        "synthetic-multi-lane-maneuvers-0001",
+        "synthetic-multi-lane-maneuvers-0003",
+        "synthetic-single-lane-maneuvers-0002",
+        "synthetic-special-vehicles-0002",
+    ],
+    "candidate": [
+        "synthetic-construction-0000",
+        "synthetic-construction-0001",
+        "synthetic-cut-ins-0001",
+        "synthetic-foreign-object-debris-0000",
+        "synthetic-multi-lane-maneuvers-0001",
+        "synthetic-multi-lane-maneuvers-0002",
+        "synthetic-others-0001",
+        "synthetic-others-0003",
+        "synthetic-single-lane-maneuvers-0001",
+        "synthetic-single-lane-maneuvers-0002",
+        "synthetic-special-vehicles-0000",
+        "synthetic-special-vehicles-0002",
+    ],
+}
+GOLDEN_MEAN_RFS = {
+    "kinematic": 7.525207,
+    "champion": 5.964127,
+    "replicate": 5.964127,
+    "candidate": 5.25362,
+}
+
+
+def _failed_ids(frame):
+    return sorted(frame.loc[frame["failure_flag"], "scenario_id"])
+
+
+def test_failure_rows_match_the_notebook_for_each_model(synthetic_scored):
+    assert _failed_ids(synthetic_scored["kinematic"]) == []
+    assert _failed_ids(synthetic_scored["champion"]) == GOLDEN_FAILED_IDS["champion"]
+    assert _failed_ids(synthetic_scored["replicate"]) == GOLDEN_FAILED_IDS["champion"]
+    assert _failed_ids(synthetic_scored["candidate"]) == GOLDEN_FAILED_IDS["candidate"]
+
+
+def test_mean_rfs_per_role_matches_the_notebook(synthetic_scored):
+    means = {role: round(float(frame["rfs"].mean()), 6) for role, frame in synthetic_scored.items()}
+    assert means == pytest.approx(GOLDEN_MEAN_RFS, abs=1e-6)
+
+
+def test_candidate_is_worse_than_champion_on_foreign_object_debris(synthetic_scored):
+    def fod_mean(role):
+        frame = synthetic_scored[role]
+        return float(frame.loc[frame["cluster"] == "Foreign Object Debris", "rfs"].mean())
+
+    assert fod_mean("candidate") == pytest.approx(4.0)
+    assert fod_mean("champion") == pytest.approx(8.875)
+    assert fod_mean("candidate") < fod_mean("champion")
+
+
+def test_prediction_rows_carry_the_notebook_model_ids_seeds_and_failure_text(synthetic_session, synthetic_scored):
+    pred_dir = synthetic_session.scratch / "predictions"
+    expected = {"demo_champion": 1, "demo_champion_rep": 2, "demo_candidate": 3}
+    for model_id, seed in expected.items():
+        preds = schema.read_predictions(pred_dir / f"{model_id}.parquet")
+        assert set(preds["model_id"]) == {model_id}
+        assert set(preds["seed"]) == {seed}
+        failures = preds[preds["failure_flag"]]
+        assert len(failures) > 0
+        assert set(failures["raw_text"]) == {"<no usable answer>"}
+
+
+def test_load_scored_rejects_duplicate_scenario_ids(small_results_cfg, tmp_path, monkeypatch):
+    root = tmp_path / "cache"
+    synthetic.generate_synthetic_cache(root, seed=1, counts=SMALL_COUNTS)
+    _write_predictions(tmp_path, "kinematic", root)
+    session = loading.open_session(small_results_cfg, tmp_path, environ={"E2E_CACHE_ROOT": str(root)})
+    good = loading.load_scored(small_results_cfg, session)["kinematic"]
+    duplicated = pd.concat([good, good.iloc[[0]]], ignore_index=True)
+    scores_dir = tmp_path / "data" / "scores"
+    scores_dir.mkdir(parents=True)
+    (scores_dir / "kinematic.parquet").write_bytes(b"")  # makes the scores path "exist"
+    monkeypatch.setattr(scoring, "read_scored", lambda path: duplicated)
+    with pytest.raises(ValueError, match="duplicate scenario ids in kinematic"):
+        loading.load_scored(small_results_cfg, session)
+
+
+def test_empty_yaml_is_an_error(tmp_path):
+    path = tmp_path / "results.yaml"
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping"):
+        load_results_config(path)
+
+
+def test_non_mapping_yaml_is_an_error(tmp_path):
+    path = tmp_path / "results.yaml"
+    path.write_text("- a\n- b\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping"):
+        load_results_config(path)
+
+
+def test_unknown_top_level_section_is_an_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw.update(extra_section={}))
+    with pytest.raises(ValueError, match="extra_section"):
+        load_results_config(path)
+
+
+def test_missing_synthetic_model_key_is_a_type_error_not_a_key_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw["synthetic_models"]["champion"].pop("worse_clusters"))
+    with pytest.raises(TypeError, match="worse_clusters"):
+        load_results_config(path)
+
+
+def test_missing_palette_key_is_a_type_error_not_a_key_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw["palette"].pop("seq_blue"))
+    with pytest.raises(TypeError, match="seq_blue"):
+        load_results_config(path)
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.5])
+def test_fail_rate_outside_unit_interval_is_an_error(tmp_path, bad):
+    path = _config_with(tmp_path, lambda raw: raw["synthetic_models"]["candidate"].update(fail_rate=bad))
+    with pytest.raises(ValueError, match="fail_rate"):
+        load_results_config(path)
+
+
+def test_negative_wobble_is_an_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw["synthetic_models"]["champion"].update(wobble_m=-1.0))
+    with pytest.raises(ValueError, match="wobble"):
+        load_results_config(path)
+
+
+def test_non_positive_dpi_is_an_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw["plots"].update(save_dpi=0))
+    with pytest.raises(ValueError, match="dpi"):
+        load_results_config(path)
+
+
+def test_empty_roles_is_an_error(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw.update(roles={}))
+    with pytest.raises(ValueError, match="roles"):
+        load_results_config(path)
+
+
+def test_synthetic_models_must_cover_champion_and_candidate(tmp_path):
+    path = _config_with(tmp_path, lambda raw: raw["synthetic_models"].pop("candidate"))
+    with pytest.raises(ValueError, match="candidate"):
+        load_results_config(path)
