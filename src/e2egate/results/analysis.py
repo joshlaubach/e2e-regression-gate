@@ -9,6 +9,7 @@ returns data (frames, arrays, small dataclasses); drawing lives in
 from __future__ import annotations
 
 import json
+import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -217,12 +218,16 @@ def bucket_mean_cis(
     roles: Sequence[str],
     bucket_order: Sequence[str],
     labels: Mapping[str, str],
+    *,
+    seed: int = 0,
 ) -> pd.DataFrame:
     """Mean RFS with a 95% bootstrap interval per role and bucket (buckets under 2 scenarios skipped).
 
-    Rows are in role-then-bucket order. The bootstrap seed is ``hash((role, bucket))``,
-    as in the original notebook; string hashes vary between processes unless
-    PYTHONHASHSEED is fixed, so the interval end points are not reproducible run to run.
+    Rows are in role-then-bucket order. Each interval's bootstrap seed is
+    ``zlib.crc32(f"{role}|{bucket}") ^ seed``: stable across processes and machines
+    (unlike ``hash()`` of a string, which Python randomizes per process), different for
+    every role and bucket, and moved as a whole by ``seed`` (the notebook passes the
+    ``configs/results.yaml`` seed).
     """
     rows = []
     for role in roles:
@@ -231,7 +236,8 @@ def bucket_mean_cis(
             x = df.loc[df["cluster"] == bucket, "rfs"].to_numpy()
             if len(x) < 2:
                 continue
-            lo, hi = bootstrap_mean_ci(x, seed=hash((role, bucket)) % 2**32)
+            name_seed = zlib.crc32(f"{role}|{bucket}".encode()) ^ seed
+            lo, hi = bootstrap_mean_ci(x, seed=name_seed)
             rows.append(dict(bucket=bucket, role=role, model=labels[role], n=len(x), mean_rfs=x.mean(), lo=lo, hi=hi))
     return pd.DataFrame(rows)
 
