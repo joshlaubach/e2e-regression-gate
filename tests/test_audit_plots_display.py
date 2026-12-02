@@ -129,3 +129,22 @@ def test_write_findings_writes_ascii_and_replaces_other_characters(tmp_path):
 def test_markdown_table_keeps_integers_as_integers():
     table = display.markdown_table(pd.DataFrame({"files": [3832], "size": [1.5]}, index=pd.Index(["jpg"], name="ext")))
     assert "| jpg | 3832 | 1.5 |" in table and table.startswith("| ext | files | size |")
+
+
+def test_footnote_names_the_configured_raw_folder_not_a_local_path(tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(display, "display", lambda obj: shown.append(obj))
+    report = display.AuditReport(real=True, raw_dir=tmp_path / "raw", raw_dir_label="somewhere/else")
+    report.show(pd.DataFrame({"x": [50]}), "tbl", "6")
+    footnote = str(shown[-1].data)
+    assert "somewhere/else/tbl.csv" in footnote
+    assert str(tmp_path) not in footnote
+
+
+def test_frame_grid_needs_exactly_as_many_picks_as_panels(audit_session):
+    ids = list(audit_session.index["scenario_id"])
+    picks = [(f"p{i}", i) for i in range(7)]
+    with pytest.raises(ValueError):
+        plots.frame_grid(
+            picks, "FRONT", audit_session.cache_root, ids, audit_session.index["cluster"], np.zeros(len(ids)), SYN
+        )

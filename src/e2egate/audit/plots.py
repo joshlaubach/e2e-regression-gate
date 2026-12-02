@@ -61,7 +61,7 @@ def frame_grid(
 ) -> None:
     """LOCAL ONLY: one camera's frame for each picked scenario (2 x 4 grid)."""
     fig, axes = plt.subplots(2, 4, figsize=FRAME_GRID_SIZE)
-    for ax, (why, i) in zip(axes.ravel(), picks, strict=False):
+    for ax, (why, i) in zip(axes.ravel(), picks, strict=True):  # one pick per panel
         with Image.open(images.frame_path(cache_root, ids[i], camera)) as frame:
             ax.imshow(frame)
         ax.set_title(f"{why}\n{clusters.iloc[i]}, {speed0_mps[i]:.1f} m/s", fontsize=9)
@@ -74,7 +74,7 @@ def frame_grid(
 def surround_view(position: int, cameras: Sequence[str], cache_root: Path, ids: list[str], tag: TagFn) -> None:
     """LOCAL ONLY: all cameras of one scenario (2 x 4 grid)."""
     fig, axes = plt.subplots(2, 4, figsize=FRAME_GRID_SIZE)
-    for ax, camera in zip(axes.ravel(), cameras, strict=False):
+    for ax, camera in zip(axes.ravel(), cameras, strict=True):  # one camera per panel
         with Image.open(images.frame_path(cache_root, ids[position], camera)) as frame:
             ax.imshow(frame)
         ax.set_title(camera, fontsize=9)

@@ -32,9 +32,12 @@ def markdown_table(df: pd.DataFrame) -> str:
 class AuditReport:
     """Collects the notes and (suppressed) tables shown in the notebook."""
 
-    def __init__(self, real: bool, raw_dir: Path | None) -> None:
+    def __init__(self, real: bool, raw_dir: Path | None, raw_dir_label: str = "data/audit_raw") -> None:
+        """``raw_dir_label`` is the repo-relative folder name shown in footnotes (the configured
+        ``paths.raw_dir``); the absolute ``raw_dir`` itself is never printed."""
         self.real = real
         self.raw_dir = raw_dir
+        self.raw_dir_label = raw_dir_label.rstrip("/")
         self.notes: list[tuple[str, str]] = []  # (section, text)
         self.tables: list[tuple[str, str, pd.DataFrame]] = []  # (section, title, shown table)
 
@@ -53,7 +56,7 @@ class AuditReport:
         """Display the suppressed table; the true one goes to the raw folder on real runs."""
         safe = disclosure.shown(df, name, kind, self.raw_dir)
         display(safe)
-        where = f"`data/audit_raw/{name}.csv`" if self.real else "(synthetic run: nothing written)"
+        where = f"`{self.raw_dir_label}/{name}.csv`" if self.real else "(synthetic run: nothing written)"
         display(Markdown(f"<sub>`<5` / `<20` = suppressed small cell. Unsuppressed values: {where}, local only.</sub>"))
         self.tables.append((section, title or name, safe))
 
