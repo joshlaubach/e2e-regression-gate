@@ -4,7 +4,8 @@ generator that makes Phase 1a testable without any real Waymo data
 
 from __future__ import annotations
 
-from e2egate.data import cache, index as index_mod, synthetic, taxonomy
+from e2egate.data import cache, synthetic, taxonomy
+from e2egate.data import index as index_mod
 
 
 def test_counts_for_total_distributes_remainder_to_first_clusters():
@@ -52,9 +53,7 @@ def test_generate_synthetic_cache_different_seeds_differ(tmp_path):
 
 
 def test_generate_synthetic_cache_with_per_cluster_mapping(tmp_path):
-    df = synthetic.generate_synthetic_cache(
-        tmp_path, seed=0, counts={"Construction": 4}, default_count=1
-    )
+    df = synthetic.generate_synthetic_cache(tmp_path, seed=0, counts={"Construction": 4}, default_count=1)
     counts = df["cluster"].value_counts().to_dict()
     assert counts["Construction"] == 4
     assert counts["Cyclists"] == 1  # falls back to default_count

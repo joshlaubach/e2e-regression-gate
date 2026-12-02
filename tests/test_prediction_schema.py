@@ -4,20 +4,15 @@ schema contract (PLAN.md Section 5). Not the data-cache index schema
 
 from __future__ import annotations
 
-from typing import Optional
-
 import pytest
 
 from e2egate.data.cache import Waypoint
 from e2egate.models import schema
 
 
-def _make_waypoints(n: Optional[int] = None) -> tuple:
+def _make_waypoints(n: int | None = None) -> tuple:
     offsets = schema.FUTURE_OFFSETS if n is None else schema.FUTURE_OFFSETS[:n]
-    return tuple(
-        Waypoint(t_offset_s=t, x=float(i), y=float(i) * 0.5, z=0.0)
-        for i, t in enumerate(offsets)
-    )
+    return tuple(Waypoint(t_offset_s=t, x=float(i), y=float(i) * 0.5, z=0.0) for i, t in enumerate(offsets))
 
 
 # ---------------------------------------------------------------------------
