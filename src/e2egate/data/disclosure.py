@@ -5,9 +5,11 @@ nearly names a scene, so anything shown is suppressed below a threshold while
 the true table is written to a gitignored folder (``shown``).
 
 Rules: counts of 1 to 4 show as "<5" (0 is shown: an empty cell points at no
-scene); group statistics need n >= MIN_STAT; min/max need n >= MIN_EXTREME;
-hidden cells beside a shown total also hide their smallest shown non-zero
-neighbour until no chain of row/column/Total sums recovers a sum under 5.
+scene); group statistics need n >= MIN_STAT; min/max need n >= MIN_EXTREME.
+In tables with totals, further cells are withheld until no chain of row, column
+and Total sums recovers a sum under 5, and solving all of them together cannot
+pin any "<5" cell to one value. A reader may still narrow a cell (two "<5" cells
+under a total of 7 are each 3 or 4); totals are published, so that is inherent.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import Bounds, LinearConstraint, milp
 
 MIN_COUNT = 5
 MIN_STAT = 5
@@ -86,19 +89,85 @@ def _leaking_line(out: pd.DataFrame, df: pd.DataFrame, lines: list) -> tuple[lis
         known.update(filled)
 
 
+def _pinned_cell(out: pd.DataFrame, df: pd.DataFrame, lines: list) -> tuple | None:
+    """Solve all published constraints at once; return a "<5" cell that can take only one
+    value, else None.
+
+    The reader knows every shown value, every row/column/Total sum, that counts are whole
+    numbers, that "<5" means 1 to 4 and that "withheld" means 0 or at least MIN_COUNT.
+    Solving the system jointly (integer programs) catches deductions that combine several
+    marginals, which no line-by-line check can see.
+    """
+    cells = [(r, c) for r in df.index for c in df.columns]
+    small = [cell for cell in cells if out.loc[cell] == HIDDEN]
+    if not small or not lines:
+        return None
+    withheld = [cell for cell in cells if out.loc[cell] == WITHHELD]
+    index = {cell: i for i, cell in enumerate(small + withheld)}
+    n, m = len(index), len(withheld)
+    big = float(df.to_numpy().sum()) + MIN_COUNT
+    matrix, low, high = [], [], []
+    for parts, total in lines:
+        row, rhs = np.zeros(n + m), 0.0
+        for cell, sign in [*((c, 1) for c in parts), (total, -1)]:
+            if cell in index:
+                row[index[cell]] += sign
+            else:
+                rhs -= sign * df.loc[cell]
+        matrix.append(row)
+        low.append(rhs)
+        high.append(rhs)
+    for j, cell in enumerate(withheld):  # z = 0 forces the value to 0, z = 1 to >= MIN_COUNT
+        for factor, lo, hi in ((MIN_COUNT, 0.0, np.inf), (big, -np.inf, 0.0)):
+            row = np.zeros(n + m)
+            row[index[cell]], row[n + j] = 1, -factor
+            matrix.append(row)
+            low.append(lo)
+            high.append(hi)
+    constraints = LinearConstraint(np.array(matrix), low, high)
+    bounds = Bounds([1] * len(small) + [0] * (len(withheld) + m), [MIN_COUNT - 1] * len(small) + [big] * m + [1] * m)
+
+    def solve(cell: tuple, sign: int) -> np.ndarray:
+        objective = np.zeros(n + m)
+        objective[index[cell]] = sign
+        res = milp(objective, constraints=constraints, integrality=np.ones(n + m), bounds=bounds)
+        if not res.success:
+            raise SuppressionError(f"could not verify the table is safe to publish: {res.message}")
+        return np.rint(res.x).astype(int)
+
+    seen: dict = {cell: set() for cell in small}
+    for cell in small:
+        for sign in (1, -1):
+            if len(seen[cell]) > 1:
+                break
+            solution = solve(cell, sign)
+            for other in small:  # one solution is also a witness for every other cell
+                seen[other].add(solution[index[other]])
+        if len(seen[cell]) == 1:
+            return cell
+    return None
+
+
 def _close_leaks(out: pd.DataFrame, df: pd.DataFrame, total_row, total_col) -> None:
-    """Withhold more cells until no small sum can be recovered through any chain of lines.
+    """Withhold more cells until no small sum can be recovered through any chain of lines
+    and no "<5" cell can be solved to a single value from all the marginals together.
 
     Picks the smallest shown non-zero cell on the leaking line; else on a line that shares
     a cell with it (a value was rebuilt from there); else anywhere; a shown 0 only as a
     last resort (it can matter when it lets a reader rebuild a neighbour). Totals are
     never withheld: the same marginals (bucket sizes) are printed in other tables, so
-    hiding one protects nothing. A leak only a total could close (a total of 1 to 4 that
-    the other totals give away) raises SuppressionError: merge the small rows instead.
+    hiding one protects nothing. A leak only a total could close raises SuppressionError:
+    merge the small rows instead.
     """
     lines = _lines(df, total_row, total_col)
     inner = [(r, c) for r in df.index for c in df.columns if r != total_row and c != total_col]
-    while (leak := _leaking_line(out, df, lines)) is not None:
+    while True:
+        leak = _leaking_line(out, df, lines)
+        if leak is None:  # cheap checks pass; now the joint solve
+            pinned = _pinned_cell(out, df, lines)
+            if pinned is None:
+                return
+            leak = ([], pinned)
         cells, total = leak
         touching = sorted({e for cs, t in lines if {*cs, t} & {*cells, total} for e in cs}, key=str)
         pools = [(cells, False), (touching, False), (inner, False), (touching, True), (inner, True)]
@@ -108,7 +177,7 @@ def _close_leaks(out: pd.DataFrame, df: pd.DataFrame, total_row, total_col) -> N
                 out.loc[min(candidates, key=lambda c: df.loc[c])] = WITHHELD
                 break
         else:
-            raise SuppressionError("a small sum stays recoverable; this table cannot be published")
+            raise SuppressionError("a small count stays recoverable; this table cannot be published")
 
 
 def suppress_counts(df: pd.DataFrame) -> pd.DataFrame:
