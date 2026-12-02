@@ -61,7 +61,7 @@ Run for real on all 479 val scenarios, the gate's ship recommendation came back 
 - `src/e2egate/eval/`: the RFS metric, a vendored copy of Waymo's own scorer plus a second implementation written from PLAN.md's formulas and cross-checked against it, and the scored-results schema.
 - `src/e2egate/gate/`: the statistical machinery, percentile bootstrap, exact/Monte Carlo sign-flip permutation tests, Bonferroni correction, power/MDE honesty, regression adjustment, the reliability-vs-quality decomposition, and the SHIP/NO-SHIP/HOLD decision policy.
 - `src/e2egate/report/`: renders the per-group verdict table, forest plot, and score-distribution plots into a markdown and a self-contained HTML report.
-- `notebooks/`: one narrated, cell-by-cell walkthrough, data and taxonomy exploration through RFS scoring to the ship verdict, on top of the same synthetic fixtures `make demo` uses. Additive to the CLI path, not a replacement for it.
+- `notebooks/`: two notebooks. `01_gate_walkthrough.ipynb` is a narrated, cell-by-cell walkthrough, data and taxonomy exploration through RFS scoring to the ship verdict, on the same synthetic fixtures `make demo` uses. `02_eda_and_results.ipynb` is an exploratory data analysis of the real 479-scenario cache and of how the four models score on it (bucket sizes, scenario geometry, rater agreement, score distributions, failures, the gate's view); it falls back to labelled synthetic data when no cache is present, and its key aggregate figures are saved to `docs/figures/`. Additive to the CLI path, not a replacement for it.
 - `docs/data_card.md`, `docs/writeup.md`: what's in the eval cache, and the full technical writeup with the self-critique section.
 - `examples/demo_report/`: a committed sample report built entirely from synthetic fixtures.
 
@@ -71,7 +71,7 @@ Every markdown and code file contains only ASCII characters, enforced by `tests/
 
 The real-data path uses two Python environments: `env-data` (Linux/WSL2, TensorFlow plus official Waymo tooling, needed for Phase 1 ingest) and `env-model` (PyTorch, needed for the three VLM prediction runs). The RFS scorer and the entire statistical gate need neither; they run in the plain repo venv. Artifacts flow between environments as parquet or JSON files.
 
-Nothing large lives in git. Raw data, caches, model weights, and real-data-derived reports are gitignored and reproduced via `scripts/`. Synthetic fixtures and their outputs (`examples/demo_report/`, `notebooks/`) are small and committed.
+Nothing large lives in git. Raw data, caches, model weights, and real-data-derived reports are gitignored and reproduced via `scripts/`. Synthetic fixtures and their outputs (`examples/demo_report/`, `notebooks/01_gate_walkthrough.ipynb`) are small and committed. The one deliberate exception is `notebooks/02_eda_and_results.ipynb` and `docs/figures/`: their saved outputs come from the real cache, and contain only aggregate charts and tables plus six anonymous example scenarios (no scenario IDs, no camera frames). `tests/test_eda_notebook.py` checks that the committed outputs carry no scenario identifiers or local paths. If you reuse them, the Waymo Dataset License Agreement for Non-Commercial Use still applies.
 
 ## License and attribution
 
