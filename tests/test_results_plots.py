@@ -216,3 +216,20 @@ def test_plots_module_does_not_import_the_audit_plots_module():
     source = (REPO_ROOT / "src" / "e2egate" / "results" / "plots.py").read_text(encoding="utf-8")
 
     assert not re.search(r"e2egate\.audit\.plots|from e2egate\.audit import .*plots", source)
+
+
+def test_gate_forest_plot_title_goes_through_the_tag(cfg):
+    table = pd.DataFrame(
+        {
+            "group": ["Overall", "Cyclists"],
+            "n": [100, 0],
+            "mean_diff": [-0.1, float("nan")],
+            "ci_lo": [-0.2, float("nan")],
+            "ci_hi": [0.0, float("nan")],
+            "verdict": [decisions.PASS, decisions.NO_TEST],
+        }
+    )
+
+    fig = plots.gate_forest_plot(table, 0.25, cfg, tag)
+
+    assert_tagged_figure(fig)

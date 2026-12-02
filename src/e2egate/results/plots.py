@@ -12,6 +12,7 @@ behaviour unchanged.
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ import seaborn as sns
 from matplotlib.figure import Figure
 
 from e2egate.gate.decisions import FailureTransition
+from e2egate.report import plots as report_plots
 from e2egate.results.analysis import RFS_FLOOR, STATUS_NAMES, Example, PairedSummary
 from e2egate.results.config import ResultsConfig
 
@@ -627,4 +629,17 @@ def false_pass_plot(sim: pd.DataFrame, nominal_pct: float, n_pass_min: int, cfg:
         "Why small groups cannot be certified",
         "the true mean sits exactly on the margin; 800 simulated groups per size",
     )
+    return fig
+
+
+def gate_forest_plot(table: pd.DataFrame, delta: float, cfg: ResultsConfig, tag: TagFn) -> Figure:
+    """The gate's forest plot (``e2egate.report.plots.forest_plot``) inside a tagged figure,
+    so a synthetic run's title carries the ``[SYNTHETIC]`` tag like every other figure."""
+    with tempfile.TemporaryDirectory(prefix="e2egate_forest_") as tmp:
+        image = plt.imread(report_plots.forest_plot(table, delta, Path(tmp) / "forest.png"))
+    height, width = image.shape[:2]
+    fig, ax = plt.subplots(figsize=(8.0, 8.0 * height / width + 0.4), dpi=cfg.plots.screen_dpi)
+    ax.imshow(image)
+    ax.axis("off")
+    ax.set_title(tag("Gate verdict per group: candidate minus champion"), loc="left")
     return fig
