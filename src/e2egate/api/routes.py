@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import logging
 import math
+import os
+import threading
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 import pandas as pd
@@ -36,6 +39,28 @@ GATE_ERROR_TEXT = (
     "scenario ids, each exactly once, and agree on every scenario's cluster."
 )
 INTERNAL_ERROR_TEXT = "Internal error."
+BUSY_ERROR_TEXT = "The gate is busy; retry shortly."
+
+# One /gate request allocates on the order of 160 MB per bootstrap call at the default config, so
+# only a few may run at once; the rest get 503 instead of queueing in the thread pool.
+CONCURRENCY_ENV_VAR = "E2E_GATE_MAX_CONCURRENCY"
+DEFAULT_CONCURRENCY = 2
+
+
+def concurrency_limit(environ: Mapping[str, str]) -> int:
+    raw = environ.get(CONCURRENCY_ENV_VAR, "")
+    return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_CONCURRENCY
+
+
+_gate_slots = threading.BoundedSemaphore(concurrency_limit(os.environ))
+
+
+def _error_response(description: str) -> dict[str, Any]:
+    return {"model": Envelope[None], "description": description}
+
+
+_INVALID = _error_response("Invalid request (field names and error codes only, never input values).")
+_INTERNAL = _error_response("Unexpected server error (generic text).")
 
 router = APIRouter()
 
@@ -62,7 +87,12 @@ def _scored_frame(rows: list[ScoredRow]) -> pd.DataFrame:
     return pd.DataFrame.from_records(records, columns=list(scoring.SCORED_COLUMNS))
 
 
-@router.get("/health", response_model=Health, summary="Liveness probe")
+@router.get(
+    "/health",
+    response_model=Health,
+    summary="Liveness probe",
+    description="Liveness probe. The one JSON response that is a bare object, not a {data, error} envelope.",
+)
 def health() -> Health:
     return Health(status="ok")
 
@@ -76,6 +106,7 @@ def health() -> Health:
         "size `delta`, from the gate's closed-form normal approximation. Values that do not exist (for "
         "example an unreachable target) are returned as null with `achievable` false."
     ),
+    responses={422: _INVALID, 500: _INTERNAL},
 )
 def power(
     n: Annotated[int, Query(ge=2, le=10_000_000, description="Sample size (paired scenarios), at least 2.")],
@@ -115,17 +146,36 @@ def power(
         "recommendation. The service holds no data of its own and persists nothing. The work per request is "
         "CPU-bound: rate limiting and request timeouts belong to the deployment (reverse proxy or gateway)."
     ),
-    responses={400: {"model": Envelope[GateData]}, 413: {"model": Envelope[GateData]}},
+    responses={
+        400: _error_response("Malformed body, or control and treatment do not line up (generic text)."),
+        413: _error_response("Request body over 1 MiB."),
+        422: _INVALID,
+        500: _INTERNAL,
+        503: _error_response("All gate slots are busy; retry shortly."),
+    },
 )
 def gate(request: Request, body: GateRequest):
+    if not _gate_slots.acquire(blocking=False):
+        return JSONResponse(
+            status_code=503,
+            content=Envelope[None](error=BUSY_ERROR_TEXT).model_dump(),
+            headers={"Retry-After": "1"},
+        )
+    try:
+        return _run_gate(request, body)
+    finally:
+        _gate_slots.release()
+
+
+def _run_gate(request: Request, body: GateRequest):
     control = _scored_frame(body.control)
     treatment = _scored_frame(body.treatment)
     try:
         result = decisions.run_gate(control, treatment, request.app.state.gate_config, rng_seed=body.seed)
-    except ValueError:
-        # The message can carry scenario ids: keep it in the server log, never in the response.
-        logger.exception("gate rejected the supplied rows")
-        return JSONResponse(status_code=400, content=Envelope[GateData](error=GATE_ERROR_TEXT).model_dump())
+    except ValueError as exc:
+        # The message can carry scenario ids: keep it in the server log (escaped with %r), never in the response.
+        logger.exception("gate rejected the supplied rows: %r", exc)
+        return JSONResponse(status_code=400, content=Envelope[None](error=GATE_ERROR_TEXT).model_dump())
     table = [_group_result(record) for record in result.table.to_dict("records")]
     data = GateData(
         ship_recommendation=result.ship_recommendation,

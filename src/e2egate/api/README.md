@@ -18,7 +18,7 @@ startup with a clear message. Interactive docs: `http://localhost:8000/docs`.
 
 ## Endpoints
 
-Every JSON response is an envelope `{"data": ..., "error": ...}`; exactly one
+Every JSON response except `/health` (a bare object) is an envelope `{"data": ..., "error": ...}`; exactly one
 is non-null. Non-finite numbers (NaN, inf) are returned as `null`.
 
 | Method and path | Purpose |
@@ -36,10 +36,23 @@ A scored row has the fields of `e2egate.eval.scoring.SCORED_COLUMNS`:
 `failure_flag`. Control and treatment must cover the same scenario ids, each
 once, with the same cluster per id. Unknown fields are rejected.
 
+## Deploying the demo
+
+- Run a single uvicorn worker with a connection cap:
+  `uvicorn e2egate.api.app:create_app --factory --workers 1 --limit-concurrency 4`.
+- `POST /gate` is guarded in-process: at most `E2E_GATE_MAX_CONCURRENCY` (default 2)
+  run at once, extra requests get 503 with `Retry-After`. A full-size request can use
+  well over 100 MB per bootstrap call at the default `configs/gate.yaml`, so size this
+  against the host's memory.
+- Put a reverse proxy in front that enforces a 1 MiB body cap and a request timeout
+  (the app also caps the body itself, counting streamed bytes), plus rate limiting
+  and any auth or CORS policy.
+- In production set `E2E_GATE_DOCS=0` to turn off `/docs`, `/redoc` and `/openapi.json`.
+
 ## Limits and safety
 
-- At most 1,000 rows per side; request bodies over 1 MiB get 413 (checked from
-  `Content-Length`; a proxy should enforce the limit on the stream too).
+- At most 1,000 rows per side; request bodies over 1 MiB get 413 (a declared
+  `Content-Length` is checked first; chunked bodies are counted as they stream in).
 - The same `seed` gives byte-identical results.
 - Error text is generic and never echoes request content or scenario ids; the
   detail goes to the server log (logger `e2egate.api`), so protect those logs.

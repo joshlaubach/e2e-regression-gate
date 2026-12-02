@@ -8,7 +8,7 @@ side of a gate request is capped at MAX_ROWS_PER_SIDE rows.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -16,6 +16,9 @@ from e2egate.data import taxonomy
 
 MAX_ROWS_PER_SIDE = 1_000
 MAX_SEED = 2**32 - 1
+
+Verdict = Literal["PASS", "FAIL", "INCONCLUSIVE", "NO-TEST"]
+ShipRecommendation = Literal["SHIP", "HOLD", "NO-SHIP"]
 RFS_MIN, RFS_MAX = 0.0, 10.0
 
 # One enum member per canonical cluster, so OpenAPI lists the allowed values.
@@ -54,7 +57,7 @@ class GroupResult(BaseModel):
     ci_lo: float | None
     ci_hi: float | None
     p_sign_flip: float | None
-    verdict: str
+    verdict: Verdict
     annotation: str | None
     mde: float | None
     n_star: float | None
@@ -67,7 +70,7 @@ class GroupResult(BaseModel):
 
 
 class GateData(BaseModel):
-    ship_recommendation: str
+    ship_recommendation: ShipRecommendation
     blocking_groups: list[str]
     table: list[GroupResult]
 

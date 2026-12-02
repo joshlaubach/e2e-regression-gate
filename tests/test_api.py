@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import threading
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,18 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from e2egate.api import routes  # noqa: E402
 from e2egate.api.app import CONFIG_ENV_VAR, create_app  # noqa: E402
-from e2egate.api.schemas import MAX_ROWS_PER_SIDE  # noqa: E402
+from e2egate.api.schemas import MAX_ROWS_PER_SIDE, GroupResult  # noqa: E402
 from e2egate.data import taxonomy  # noqa: E402
-from e2egate.eval import buckets  # noqa: E402
+from e2egate.eval import (
+    buckets,  # noqa: E402
+    scoring,  # noqa: E402
+)
+from e2egate.gate import decisions  # noqa: E402
 from e2egate.gate import power as gate_power  # noqa: E402
 from e2egate.gate.config import load_gate_config  # noqa: E402
 
@@ -227,6 +233,8 @@ def test_gate_rejects_more_rows_than_the_cap(client):
     response = client.post("/gate", json={"control": rows, "treatment": rows})
 
     assert response.status_code == 422
+    assert response.json()["data"] is None
+    assert "too_long" in response.json()["error"]
 
 
 def test_gate_rejects_empty_sides(client):
@@ -294,7 +302,7 @@ def test_gate_value_error_is_generic_and_logged_server_side(client, caplog):
     assert response.status_code == 400
     assert response.json()["data"] is None
     assert "SECRET-SCENARIO-ID-123" not in response.text
-    assert any("SECRET-SCENARIO-ID-123" in r.getMessage() or r.exc_text for r in caplog.records)
+    assert any(r.exc_text and "SECRET-SCENARIO-ID-123" in r.exc_text for r in caplog.records)
 
 
 def test_gate_unexpected_error_returns_generic_500(monkeypatch, caplog):
@@ -355,3 +363,171 @@ def test_openapi_documents_corrected_alpha_and_row_cap(client):
     params = {p["name"]: p for p in spec["paths"]["/power"]["get"]["parameters"]}
     assert "Bonferroni" in params["alpha_corrected"]["description"]
     assert "gate" in spec["paths"]["/gate"]["post"]["description"].lower()
+
+
+# --- review follow-up: concurrency guard, body cap, error envelopes -------------------------------
+
+
+def test_gate_returns_503_when_all_slots_are_busy(client, monkeypatch):
+    slots = threading.BoundedSemaphore(1)
+    slots.acquire()
+    monkeypatch.setattr(routes, "_gate_slots", slots)
+
+    response = client.post("/gate", json=_gate_body())
+
+    assert response.status_code == 503
+    assert response.json()["data"] is None
+    assert response.json()["error"] == routes.BUSY_ERROR_TEXT
+    assert response.headers["retry-after"]
+
+
+def test_gate_releases_its_slot_after_success_and_after_error(client, monkeypatch):
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(routes, "_gate_slots", slots)
+    bad = _gate_body()
+    bad["treatment"][0]["scenario_id"] = "other"
+
+    assert client.post("/gate", json=_gate_body()).status_code == 200
+    assert client.post("/gate", json=bad).status_code == 400
+    assert client.post("/gate", json=_gate_body()).status_code == 200
+
+    assert slots.acquire(blocking=False)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(None, 2), ("5", 5), ("0", 2), ("-1", 2), ("abc", 2), ("", 2)])
+def test_concurrency_limit_reads_environment_with_safe_default(raw, expected):
+    environ = {} if raw is None else {routes.CONCURRENCY_ENV_VAR: raw}
+
+    assert routes.concurrency_limit(environ) == expected
+
+
+def test_chunked_body_over_the_cap_is_rejected_without_content_length(client):
+    def chunks():
+        for _ in range(40):
+            yield b" " * 50_000  # 2 MB, sent chunked
+
+    response = client.post("/gate", content=chunks(), headers={"content-type": "application/json"})
+
+    assert response.status_code == 413
+    assert response.json() == {"data": None, "error": "Request body too large."}
+
+
+def test_chunked_body_under_the_cap_is_served(client):
+    raw = json.dumps(_gate_body()).encode("ascii")
+
+    def chunks():
+        for i in range(0, len(raw), 4096):
+            yield raw[i : i + 4096]
+
+    response = client.post("/gate", content=chunks(), headers={"content-type": "application/json"})
+
+    assert response.status_code == 200
+
+
+def test_deeply_nested_json_returns_generic_400(client):
+    response = client.post("/gate", content=b"[" * 500_000, headers={"content-type": "application/json"})
+
+    assert response.status_code == 400
+    assert response.json()["data"] is None
+    assert isinstance(response.json()["error"], str)
+
+
+def test_unknown_path_returns_envelope_404(client):
+    response = client.get("/nope/SECRET-PATH")
+
+    assert response.status_code == 404
+    assert response.json() == {"data": None, "error": "Not Found"}
+
+
+def test_wrong_method_returns_envelope_405_with_allow_header(client):
+    response = client.get("/gate")
+
+    assert response.status_code == 405
+    assert response.json() == {"data": None, "error": "Method Not Allowed"}
+    assert "POST" in response.headers["allow"]
+
+
+def test_openapi_declares_error_responses(client):
+    paths = client.get("/openapi.json").json()["paths"]
+
+    assert {"400", "413", "422", "500", "503"} <= set(paths["/gate"]["post"]["responses"])
+    assert {"422", "500"} <= set(paths["/power"]["get"]["responses"])
+    assert "envelope" in paths["/health"]["get"]["description"].lower()
+
+
+def test_openapi_lists_verdict_and_recommendation_values(client):
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+
+    assert set(schemas["GateData"]["properties"]["ship_recommendation"]["enum"]) == {"SHIP", "HOLD", "NO-SHIP"}
+    assert set(schemas["GroupResult"]["properties"]["verdict"]["enum"]) == {
+        "PASS",
+        "FAIL",
+        "INCONCLUSIVE",
+        "NO-TEST",
+    }
+
+
+def test_group_result_schema_matches_the_gate_table_columns(client):
+    config = dataclasses.replace(load_gate_config(GATE_YAML), bootstrap_resamples=50, permutation_mc_draws=50)
+    frame = pd.DataFrame(_rows(6), columns=list(scoring.SCORED_COLUMNS))
+
+    table = decisions.run_gate(frame, frame, config).table
+
+    fixed = [c for c in table.columns if not c.startswith("verdict_delta_")]
+    assert fixed == [f for f in GroupResult.model_fields if f != "sensitivity"]
+    assert any(c.startswith("verdict_delta_") for c in table.columns)
+
+
+def test_power_with_zero_sigma_needs_one_scenario(client):
+    response = client.get("/power", params={**POWER_PARAMS, "sigma": 0})
+
+    data = response.json()["data"]
+    assert response.status_code == 200
+    assert data["n_star"] == 1.0
+    assert data["mde_at_n"] == 0.0
+    assert data["achievable"] is True
+
+
+def test_gate_rejects_mismatched_scenario_sets(client):
+    body = _gate_body()
+    body["treatment"] = body["treatment"][:-1]
+
+    response = client.post("/gate", json=body)
+
+    assert response.status_code == 400
+    assert response.json()["error"] == routes.GATE_ERROR_TEXT
+
+
+def test_gate_rejects_clusters_that_disagree_between_sides(client):
+    body = _gate_body()
+    body["treatment"][0]["cluster"] = "Others" if body["control"][0]["cluster"] != "Others" else "Spotlight"
+
+    response = client.post("/gate", json=body)
+
+    assert response.status_code == 400
+
+
+def test_docs_can_be_disabled_by_environment(monkeypatch):
+    config = load_gate_config(GATE_YAML)
+    monkeypatch.setenv("E2E_GATE_DOCS", "0")
+    off = TestClient(create_app(config))
+    monkeypatch.delenv("E2E_GATE_DOCS")
+    on = TestClient(create_app(config))
+
+    assert off.get("/docs").status_code == 404
+    assert off.get("/openapi.json").status_code == 404
+    assert on.get("/docs").status_code == 200
+
+
+def test_recursion_error_inside_the_app_is_a_generic_400(monkeypatch):
+    local = TestClient(create_app(load_gate_config(GATE_YAML)), raise_server_exceptions=False)
+
+    def too_deep(*args, **kwargs):
+        raise RecursionError("SECRET-DEPTH")
+
+    monkeypatch.setattr(routes.decisions, "run_gate", too_deep)
+
+    response = local.post("/gate", json=_gate_body())
+
+    assert response.status_code == 400
+    assert "SECRET-DEPTH" not in response.text
