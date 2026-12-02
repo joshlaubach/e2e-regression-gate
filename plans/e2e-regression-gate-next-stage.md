@@ -66,7 +66,7 @@ These are invariants. A step that breaks one is not done.
   pointing at another folder. Always run `python -m pytest` from the repo root (pytest's
   `pythonpath` setting puts this checkout's `src/` first). For ad-hoc scripts, set
   `PYTHONPATH=<absolute repo path>/src`.
-- The real data lives only in WSL2 (`/home/joshu/e2e-regression-gate/data/`, a separate
+- The real data lives only in WSL2 (`<wsl-clone>/data/`, a separate
   clone on `main`). Subagents do NOT run real-data jobs; they verify on the synthetic
   fallback (`E2E_EDA_FORCE_SYNTHETIC=1`). The lead runs real-data verification.
 - `make` is not installed on the Windows shell; run the underlying commands directly.
@@ -428,6 +428,69 @@ call `plt.show()`; the future website/API needs the `Figure` object. The noteboo
 
 ---
 
+## Step 0b. Fix the PR #4 review findings (Sonnet, lead verifies)
+
+**Inserted 2026-12-01 (mutation: insert).** **Depends on:** Step 2 merged (both edit
+`notebooks/01_data_audit.ipynb`). **Must merge before:** Step 6 (both edit
+`src/e2egate/audit/` and `tests/test_data_audit_notebook.py`).
+
+**Owns:** `src/e2egate/audit/{images,loading,labels,kinematics,mining,resampling,integrity,
+tagging,display}.py`, `src/e2egate/data/disclosure.py`, the audit tests,
+`tests/test_data_audit_notebook.py`, code cells of `notebooks/01_data_audit.ipynb`,
+`.gitignore`, `scripts/pre-commit`, `scripts/strip_frame_outputs.py`, and this plan file
+(the local-path line in "Environment notes" only).
+
+**Context brief.** PR #4's python and security reviews (2026-12-01) found no data leak and
+no CRITICAL issue, but these must be fixed. This is NOT behaviour-preserving: some numbers
+change, so the lead re-runs the notebook on real data, regenerates
+`docs/data_audit_findings.md`, and states every changed number in the PR.
+
+**Tasks (tests first for each)**
+1. HIGH: `images.full_resolution_levels` keeps every full-size frame in memory; compute
+   mean and saturated share per frame inside the loop.
+2. HIGH: `images.profile_images` counts a scenario twice when two of its own cameras have
+   identical bytes; use `len(set(positions)) > 1`. Test: identical frames in one scenario
+   are not a duplicate group.
+3. HIGH (disclosure): `tagging.bucket_tables` must pass a Total row so secondary
+   suppression runs; the section 6 note must not print the max/min ratio next to a hidden
+   minimum; `disclosure.share_text`/`mask_share_text` must also hide a share whose
+   complement (total minus count) is under `MIN_COUNT`. Extend the findings-doc test to
+   prose (bare small counts in sentences, e.g. "range 1 to 12" over shards).
+4. MEDIUM (decide and document in the PR): `kinematics` future slices start one or two
+   entries early (they include the step across t = 0); slice from the first purely future
+   entry or document the inclusion. NaN scenarios silently become "straight / steady";
+   label them "unknown (missing data)".
+5. MEDIUM: `labels.rater_agreement` - exclude tied-score scenarios from `top_is_closest`;
+   compare over steps common to all three raters; guard all-NaN rows. `truncated_mask`
+   must not count a missing rater (`rat_len == 0`) as truncated.
+6. MEDIUM robustness: `loading` sorted `iterdir()` for seeded JPEGs; clear errors for
+   empty paths/no raters; `full_read_milliseconds` divides by ids actually read;
+   `images.frame_path` raises FileNotFoundError; `mining` uses
+   `scipy.spatial.distance.cdist` and bounds-checks `knn_neighbors`; `resampling` drops
+   NaN in the bootstrap and handles constant values in the ICC; Pillow `fromarray` without
+   the deprecated mode argument; `display` uses the configured raw dir in its footnote;
+   notebook text computed instead of hard-coded ("479 scenarios", "three most common").
+7. Security hardening: `.gitignore` adds `.ipynb_checkpoints/`, `*.npz`, `*.npy`,
+   `*.parquet`, `*.jpg`, `*.jpeg`, `.env*`, `*.pem`, `.claude/worktrees/`;
+   `scripts/pre-commit` handles file names with spaces (`git diff -z` + `while read -d ''`),
+   includes copies (`--diff-filter=ACMR`), and runs with `sys.executable`-equivalent
+   python; an output-side test fails on any `image/jpeg` output and on image outputs in
+   cells that reference frame loaders; replace the `/home/<user>/...` path in this plan
+   with `<wsl-clone>/data/`; extend the path/ID leak scan to `docs/` and `plans/`.
+8. LOW: drop redundant `np.angle(np.exp(...))` around `arctan2`; strict zips in plots
+   where the pick count must match; tighten weak tests (bootstrap width margin, no-op
+   `+= 0.0`, fault-injection tests assert all other checks stay zero).
+
+**Verify:** `python -m pytest -q` green; `uvx ruff@0.17.6` clean; synthetic dump/compare
+run and every difference explained in the PR; lead: real-data run, findings doc
+regenerated and diffed, every changed number listed in the PR.
+**Exit:** above; no HIGH finding left open. **Rollback:** close the PR.
+
+**Decided by the user 2026-12-01: keep** the four anonymous example trajectories (01,
+cell 13) and the six examples (03). They carry no identifiers; do not remove them.
+
+---
+
 ## Step 7. Integration and final review (lead, Opus)
 
 **Tasks**
@@ -454,15 +517,16 @@ no CRITICAL/HIGH review findings open.
 
 | Step | State | Branch / PR | Notes |
 |---|---|---|---|
-| 0 | not started | `feat/eda-notebook` | needs user confirmation to commit |
-| 1 | blocked on 0 | | |
-| 2 | blocked on 0 | | |
-| 3a.1 | blocked on 0 | | |
+| 0 | done | PR #4, merged as 7809906 | reviews: no leak, no CRITICAL; findings moved to Step 0b |
+| 0b | blocked on 2 | | review fixes; must merge before 6 |
+| 1 | running | `step-1-lint-cleanup` | worktree `e2e-wt/step-1` |
+| 2 | running | `step-2-glossary-findings` | worktree `e2e-wt/step-2` |
+| 3a.1 | running | `step-3a1-results-config-loading` | worktree `e2e-wt/step-3a1` |
 | 3a.2 | blocked on 3a.1 | | |
 | 3b | blocked on 3a.2 | | |
-| 4 | blocked on 0 | | |
-| 5 | blocked on 0 | | |
-| 6 | blocked on 2 | | |
+| 4 | running | `step-4-fastapi` | worktree `e2e-wt/step-4` |
+| 5 | running | `step-5-ci` | worktree `e2e-wt/step-5` |
+| 6 | blocked on 0b | | |
 | 7 | blocked on all | | |
 
 ## Plan mutation protocol
@@ -490,3 +554,8 @@ no CRITICAL/HIGH review findings open.
   reports before/after counts; Step 2 glossary wording.
 - 2026-12-01 user approved v2 (including Step 5 CI and the Step 0 commit); decided: no
   `Co-Authored-By` trailer on commits (rule 10 updated).
+- 2026-12-01 Step 0 merged (PR #4, 7809906). Insert: Step 0b (PR #4 review fixes),
+  after Step 2 and before Step 6; Step 6 now depends on 0b. Wave 1 launched. Isolation
+  note: the Agent tool's built-in worktree isolation refused to start (it compared the
+  lowercase `c:\` session path with git's `C:/` path); worktrees are created by the lead
+  under `../e2e-wt/<step>` and agents are told to work only there.
