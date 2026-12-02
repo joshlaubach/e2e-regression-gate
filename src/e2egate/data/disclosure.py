@@ -4,10 +4,10 @@ The Waymo data is licensed and this repo is public. A count of 1 to 4 scenarios
 nearly names a scene, so anything shown is suppressed below a threshold while
 the true table is written to a gitignored folder (``shown``).
 
-Rules: counts under MIN_COUNT show as "<5" (zero too: "exactly 0" next to a
-known total gives the other cell away); group statistics need n >= MIN_STAT;
-min/max need n >= MIN_EXTREME; hidden cells beside a shown total also hide
-their smallest shown neighbour until subtraction cannot recover a sum under 5.
+Rules: counts of 1 to 4 show as "<5" (0 is shown: an empty cell points at no
+scene); group statistics need n >= MIN_STAT; min/max need n >= MIN_EXTREME;
+hidden cells beside a shown total also hide their smallest shown non-zero
+neighbour until no chain of row/column/Total sums recovers a sum under 5.
 """
 
 from __future__ import annotations
@@ -28,28 +28,100 @@ NEARLY_ALL = "nearly all"  # a share whose complement is under MIN_COUNT
 WITHHELD = "withheld"  # hidden only so a hidden neighbour cannot be recovered; the value itself may be large
 
 
+class SuppressionError(RuntimeError):
+    """Raised when no further withholding can stop a small sum being recovered."""
+
+
+def _is_hidden(out: pd.DataFrame, cell: tuple) -> bool:
+    return out.loc[cell] in (HIDDEN, WITHHELD)
+
+
 def _protect_line(out: pd.DataFrame, df: pd.DataFrame, cells: list, total: float) -> None:
     """Keep the hidden cells of one row/column from being recovered by subtracting the
     shown ones from the shown total: while that recoverable sum is below MIN_COUNT, also
-    hide the smallest shown cell on the line."""
+    hide the smallest shown non-zero cell on the line (hiding a 0 changes nothing)."""
     while True:
-        hidden = [c for c in cells if out.loc[c] in (HIDDEN, WITHHELD)]
-        shown_cells = [c for c in cells if out.loc[c] not in (HIDDEN, WITHHELD)]
-        if not hidden or not shown_cells:
+        hidden = [c for c in cells if _is_hidden(out, c)]
+        shown_cells = [c for c in cells if not _is_hidden(out, c)]
+        candidates = [c for c in shown_cells if df.loc[c] > 0]
+        if not hidden or not candidates:
             return
         if total - sum(df.loc[c] for c in shown_cells) >= MIN_COUNT:
             return
-        out.loc[min(shown_cells, key=lambda c: df.loc[c])] = WITHHELD
+        out.loc[min(candidates, key=lambda c: df.loc[c])] = WITHHELD
+
+
+def _lines(df: pd.DataFrame, total_row, total_col) -> list[tuple[list, tuple]]:
+    """Every additive constraint a reader can use: (cells, total cell), including the
+    Total column summing to the grand total and the Total row likewise."""
+    rows = [r for r in df.index if r != total_row]
+    cols = [c for c in df.columns if c != total_col]
+    lines = []
+    if total_col is not None:
+        lines += [([(r, c) for c in cols], (r, total_col)) for r in df.index]
+    if total_row is not None:
+        lines += [([(r, c) for r in rows], (total_row, c)) for c in df.columns]
+    return lines
+
+
+def _leaking_line(out: pd.DataFrame, df: pd.DataFrame, lines: list) -> tuple[list, tuple] | None:
+    """Play the reader: fill in any line with exactly one unknown, repeatedly; return a
+    line that gives away a value of 1 to MIN_COUNT - 1 (one filled-in cell, or the sum of
+    the unknown cells under a known total)."""
+    known = {(r, c) for r in df.index for c in df.columns if not _is_hidden(out, (r, c))}
+    while True:
+        for cells, total in lines:
+            unknown_sum = sum(df.loc[c] for c in cells if c not in known)
+            if total in known and 0 < unknown_sum < MIN_COUNT:
+                return cells, total
+        filled = []
+        for cells, total in lines:
+            unknown = [e for e in (*cells, total) if e not in known]
+            if len(unknown) == 1:
+                if 0 < df.loc[unknown[0]] < MIN_COUNT:
+                    return cells, total
+                filled.append(unknown[0])
+        if not filled:
+            return None
+        known.update(filled)
+
+
+def _close_leaks(out: pd.DataFrame, df: pd.DataFrame, total_row, total_col) -> None:
+    """Withhold more cells until no small sum can be recovered through any chain of lines.
+
+    Picks the smallest shown non-zero cell on the leaking line; else on a line that shares
+    a cell with it (a value was rebuilt from there); else anywhere; a shown 0 only as a
+    last resort (it can matter when it lets a reader rebuild a neighbour). Totals are
+    never withheld: the same marginals (bucket sizes) are printed in other tables, so
+    hiding one protects nothing. A leak only a total could close (a total of 1 to 4 that
+    the other totals give away) raises SuppressionError: merge the small rows instead.
+    """
+    lines = _lines(df, total_row, total_col)
+    inner = [(r, c) for r in df.index for c in df.columns if r != total_row and c != total_col]
+    while (leak := _leaking_line(out, df, lines)) is not None:
+        cells, total = leak
+        touching = sorted({e for cs, t in lines if {*cs, t} & {*cells, total} for e in cs}, key=str)
+        pools = [(cells, False), (touching, False), (inner, False), (touching, True), (inner, True)]
+        for pool, zeros in pools:
+            candidates = [c for c in pool if c in inner and not _is_hidden(out, c) and (zeros or df.loc[c] > 0)]
+            if candidates:
+                out.loc[min(candidates, key=lambda c: df.loc[c])] = WITHHELD
+                break
+        else:
+            raise SuppressionError("a small sum stays recoverable; this table cannot be published")
 
 
 def suppress_counts(df: pd.DataFrame) -> pd.DataFrame:
-    """Hide count cells below MIN_COUNT; leave ``df`` untouched."""
+    """Hide count cells of 1 to MIN_COUNT - 1 (0 is shown); leave ``df`` untouched.
+
+    Raises SuppressionError if no withholding can stop a small sum being recovered.
+    """
     out = df.astype(object).copy()
     data_rows = [r for r in df.index if r not in _TOTAL_LABELS]
     data_cols = [c for c in df.columns if c not in _TOTAL_LABELS]
     for r in data_rows:
         for c in data_cols:
-            if df.loc[r, c] < MIN_COUNT:
+            if 0 < df.loc[r, c] < MIN_COUNT:
                 out.loc[r, c] = HIDDEN
     total_col = next((c for c in df.columns if c in _TOTAL_LABELS), None)
     total_row = next((r for r in df.index if r in _TOTAL_LABELS), None)
@@ -62,23 +134,27 @@ def suppress_counts(df: pd.DataFrame) -> pd.DataFrame:
     # A shown Total under the threshold would itself give away the sum of the hidden cells.
     if total_col is not None:
         for r in data_rows:
-            if df.loc[r, total_col] < MIN_COUNT:
+            if 0 < df.loc[r, total_col] < MIN_COUNT:
                 out.loc[r, total_col] = HIDDEN
     if total_row is not None:
         for c in data_cols:
-            if df.loc[total_row, c] < MIN_COUNT:
+            if 0 < df.loc[total_row, c] < MIN_COUNT:
                 out.loc[total_row, c] = HIDDEN
-        if total_col is not None and df.loc[total_row, total_col] < MIN_COUNT:
+        if total_col is not None and 0 < df.loc[total_row, total_col] < MIN_COUNT:
             out.loc[total_row, total_col] = HIDDEN
+    _close_leaks(out, df, total_row, total_col)
     return out
 
 
 def suppress_stats(df: pd.DataFrame, n_col: str = "n") -> pd.DataFrame:
-    """Hide a group's statistics when n < MIN_STAT, and its min/max when n < MIN_EXTREME."""
+    """Hide a group's statistics when 0 < n < MIN_STAT, and its min/max when n < MIN_EXTREME.
+
+    An empty group (n = 0) has no statistics to protect and keeps its row as is.
+    """
     out = df.astype(object).copy()
-    small = df[n_col] < MIN_STAT
+    small = (df[n_col] > 0) & (df[n_col] < MIN_STAT)
     out.loc[small, :] = HIDDEN
-    mid = (~small) & (df[n_col] < MIN_EXTREME)
+    mid = (df[n_col] >= MIN_STAT) & (df[n_col] < MIN_EXTREME)
     for col in df.columns:
         if str(col).lower().endswith(("min", "max")):
             out.loc[mid, col] = HIDDEN_EXTREME
