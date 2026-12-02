@@ -39,9 +39,14 @@ _SMALL_COUNT_PROSE = [
 ]
 
 
+_THRESHOLD_PHRASE = re.compile(r"\bat least [1-4]\b")
+
+
 def _prose_small_counts(text: str) -> list[str]:
     """Bare counts of 1 to 4 in sentences (table rows are checked separately)."""
     prose = [line for line in text.splitlines() if not line.startswith("|")]
+    # "at least N <unit>" states a method threshold (e.g. the ICC's minimum group size), not a count of scenes.
+    prose = [_THRESHOLD_PHRASE.sub("at least N", line) for line in prose]
     return [m.group(0) for line in prose for pat in _SMALL_COUNT_PROSE for m in pat.finditer(line)]
 
 
@@ -262,6 +267,8 @@ def test_prose_scan_finds_small_counts_and_ignores_big_ones():
     assert _prose_small_counts("only 3 shards held it")
     assert not _prose_small_counts("median 5, range <5 to 12 over 93 shards, 2000 times, 3 raters.")
     assert not _prose_small_counts("| range 1 to 12 | 2 shards |")  # table rows have their own check
+    assert not _prose_small_counts("over shards with at least 2 scenarios (intraclass correlation)")
+    assert _prose_small_counts("at least 2 scenarios, and only 3 shards held it")  # a real count still caught
 
 
 def test_committed_findings_doc_has_no_bare_small_counts_in_prose():
