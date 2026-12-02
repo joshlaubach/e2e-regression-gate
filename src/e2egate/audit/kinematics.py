@@ -23,6 +23,7 @@ MANEUVER_LABELS: tuple[str, ...] = (
     "lateral shift (lane change?)",
 )
 STEADY_LABEL = "straight / steady"
+UNKNOWN_LABEL = "unknown (missing data)"
 
 
 @dataclass(frozen=True)
@@ -70,21 +71,29 @@ class Motion:
         """Distance travelled over the future, m."""
         return np.nansum(self.step_m[:, self.n_ego_steps - 1 :], axis=1)
 
+    # Step k runs from path point k to k+1, so the first future step is k = n_ego_steps - 1
+    # (t = 0 to the first future point). Acceleration and lateral acceleration at index k
+    # use steps k and k+1, jerk uses steps k to k+2. The entries before k = n_ego_steps - 1
+    # include a history step (the change across t = 0), so the "future" slices start there.
     @property
     def v_future(self) -> np.ndarray:
+        """Implied speed over each future step (f entries)."""
         return self.v_implied[:, self.n_ego_steps - 1 :]
 
     @property
     def a_future(self) -> np.ndarray:
-        return self.a_implied[:, self.n_ego_steps - 2 :]
+        """Acceleration between consecutive future steps (f - 1 entries)."""
+        return self.a_implied[:, self.n_ego_steps - 1 :]
 
     @property
     def jerk_future(self) -> np.ndarray:
-        return self.jerk_implied[:, self.n_ego_steps - 3 :]
+        """Jerk across three consecutive future steps (f - 2 entries)."""
+        return self.jerk_implied[:, self.n_ego_steps - 1 :]
 
     @property
     def a_lateral_future(self) -> np.ndarray:
-        return self.a_lateral[:, self.n_ego_steps - 2 :]
+        """Lateral acceleration between consecutive future steps (f - 1 entries)."""
+        return self.a_lateral[:, self.n_ego_steps - 1 :]
 
     @property
     def v_end(self) -> np.ndarray:
@@ -103,10 +112,10 @@ def compute_motion(arrays: ScenarioArrays, motion_cfg: MotionConfig, heading_win
     a = np.diff(v, axis=1) / dt[:, 1:]
     jerk = np.diff(a, axis=1) / dt[:, 2:]
     heading = np.arctan2(np.diff(path[:, :, 1], axis=1), np.diff(path[:, :, 0], axis=1))
-    yaw = np.angle(np.exp(1j * np.diff(heading, axis=1))) / dt[:, 1:]
+    yaw = np.angle(np.exp(1j * np.diff(heading, axis=1))) / dt[:, 1:]  # wraps a heading change into [-pi, pi]
     a_lat = np.where(v[:, 1:] > motion_cfg.lateral_min_speed_mps, v[:, 1:] * yaw, 0.0)
     w = heading_window_steps
-    end_heading = np.angle(np.exp(1j * np.arctan2(gt[:, -1, 2] - gt[:, -w - 1, 2], gt[:, -1, 1] - gt[:, -w - 1, 1])))
+    end_heading = np.arctan2(gt[:, -1, 2] - gt[:, -w - 1, 2], gt[:, -1, 1] - gt[:, -w - 1, 1])
     return Motion(
         n_ego_steps=ego.shape[1],
         dt_ego_s=np.diff(ego[:, :, 0], axis=1),
@@ -129,13 +138,16 @@ def classify_maneuvers(arrays: ScenarioArrays, motion: Motion, cfg: ManeuverConf
 
     The heading is read from the last second of the future, and paths shorter than
     ``min_path_m`` are never called turns or lateral shifts (heading from a few
-    centimetres of movement is noise).
+    centimetres of movement is noise). A scenario whose speed, end speed, heading or end
+    position is missing is labelled ``UNKNOWN_LABEL``, never "straight / steady".
     """
     speed0, path_len, v_end = motion.speed0_mps, motion.path_length_m, motion.v_end
     end_heading = motion.end_heading_rad
     turn = np.deg2rad(cfg.turn_deg)
     long_enough = path_len > cfg.min_path_m
+    missing = np.isnan(speed0) | np.isnan(v_end) | np.isnan(end_heading) | np.isnan(arrays.gt[:, -1, 2])
     conditions = [
+        missing,
         (speed0 < cfg.stopped_speed_mps) & (path_len < cfg.stopped_path_m),
         (speed0 < cfg.stopped_speed_mps) & (v_end >= cfg.pull_away_speed_mps),
         (speed0 >= cfg.moving_speed_mps) & (v_end < cfg.end_stopped_speed_mps),
@@ -145,4 +157,4 @@ def classify_maneuvers(arrays: ScenarioArrays, motion: Motion, cfg: ManeuverConf
         & (np.abs(end_heading) < np.deg2rad(cfg.straight_deg))
         & long_enough,
     ]
-    return np.select(conditions, list(MANEUVER_LABELS), STEADY_LABEL)
+    return np.select(conditions, [UNKNOWN_LABEL, *MANEUVER_LABELS], STEADY_LABEL)
