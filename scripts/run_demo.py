@@ -58,7 +58,9 @@ PLACEBO_ID = "demo_champion_rep"
 # empirically (see scripts/run_demo.py's own module docstring history /
 # PLAN.md Section 7 charter: "verify this actually happens by running
 # it", not by assuming a first guess at n and noise works). Every other
-# cluster gets enough to clear n_min comfortably. Total is 107, inside
+# cluster gets enough to clear n_min comfortably (not enough to PASS: the
+# gate refuses a PASS below n_pass_min = 60, so in this demo only Overall,
+# at 107 in total, can be certified). Total is 107, inside
 # the charter's 60-120 range.
 _DEFAULT_COUNT = 8
 CLUSTER_COUNTS: dict[str, int] = {c: _DEFAULT_COUNT for c in taxonomy.CLUSTERS}

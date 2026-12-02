@@ -8,7 +8,7 @@ Control (champion): `demo_champion`. Treatment (candidate): `demo_champion_rep`.
 
 # HOLD
 
-Not yet safe to ship: blocked by Construction (Overall and/or a safety-critical bucket did not clear PASS).
+Not yet safe to ship: blocked by Construction, Pedestrians, Cyclists, Cut-ins (Overall and/or a safety-critical bucket did not clear PASS). Held back by the sample-size floor, not by the data disagreeing: Pedestrians, Cyclists, Cut-ins cleared the margin but have too few scenarios to be certified PASS.
 
 ## Per-group results
 
@@ -16,16 +16,16 @@ Not yet safe to ship: blocked by Construction (Overall and/or a safety-critical 
 |---|---|---|---|---|---|---|
 | Overall | 107 | 0.000 | [0.000, 0.000] | PASS | inf | - |
 | Construction | 3 | 0.000 | NA (insufficient data) | NO-TEST | NA | insufficient data (n=3, below the minimum sample size required for a test) |
-| Intersection | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Pedestrians | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Cyclists | 15 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Multi-Lane Maneuvers | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Single-Lane Maneuvers | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Cut-ins | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Foreign Object Debris | 25 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Special Vehicles | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Spotlight | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
-| Others | 8 | 0.000 | [0.000, 0.000] | PASS | inf | - |
+| Intersection | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Pedestrians | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Cyclists | 15 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Multi-Lane Maneuvers | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Single-Lane Maneuvers | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Cut-ins | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Foreign Object Debris | 25 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Special Vehicles | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Spotlight | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
+| Others | 8 | 0.000 | [0.000, 0.000] | INCONCLUSIVE | inf | CI clears the margin but n is below the minimum for a PASS claim |
 
 ## Forest plot
 
@@ -45,7 +45,7 @@ An A/A placebo run compares the champion model against a second copy of itself (
 
 - Largest observed absolute mean difference across tested groups: 0.000 RFS points.
 - Widest confidence interval across tested groups: 0.000 RFS points.
-- Verdict counts: PASS=11, NO-TEST=1
+- Verdict counts: INCONCLUSIVE=10, PASS=1, NO-TEST=1
 - Any FAIL verdicts: none, as expected.
 
 ## Regression adjustment
@@ -83,20 +83,20 @@ How each group's verdict would change if the non-inferiority margin were tighten
 |---|---|---|---|
 | Overall | PASS | PASS | PASS |
 | Construction | NO-TEST | NO-TEST | NO-TEST |
-| Intersection | PASS | PASS | PASS |
-| Pedestrians | PASS | PASS | PASS |
-| Cyclists | PASS | PASS | PASS |
-| Multi-Lane Maneuvers | PASS | PASS | PASS |
-| Single-Lane Maneuvers | PASS | PASS | PASS |
-| Cut-ins | PASS | PASS | PASS |
-| Foreign Object Debris | PASS | PASS | PASS |
-| Special Vehicles | PASS | PASS | PASS |
-| Spotlight | PASS | PASS | PASS |
-| Others | PASS | PASS | PASS |
+| Intersection | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Pedestrians | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Cyclists | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Multi-Lane Maneuvers | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Single-Lane Maneuvers | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Cut-ins | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Foreign Object Debris | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Special Vehicles | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Spotlight | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
+| Others | INCONCLUSIVE | INCONCLUSIVE | INCONCLUSIVE |
 
 ## Power caveats
 
-Every tested group's confidence interval is only as fine-grained as its sample size allows. The minimum detectable effect (MDE) below is the smallest true regression this test could reliably catch (80% power) at that group's actual sample size, computed from a standard power formula; a group whose MDE is much larger than the non-inferiority margin (delta=0.25) cannot rule a real regression in or out with confidence yet, even where its current verdict reads PASS. The 'nonzero differences' column shows how many of the group's paired differences are not exactly tied at zero; a group with very few can be structurally unable to reject at any effect size, which the MDE alone would otherwise read as merely 'large'.
+Every tested group's confidence interval is only as fine-grained as its sample size allows. The minimum detectable effect (MDE) below is the smallest true regression this test could reliably catch (80% power) at that group's actual sample size, computed from a standard power formula; a group whose MDE is much larger than the non-inferiority margin (delta=0.25) cannot rule a real regression in or out with confidence yet, even where its current verdict reads PASS. The 'nonzero differences' column shows how many of the group's paired differences are not exactly tied at zero; a group with very few can be structurally unable to reject at any effect size, which the MDE alone would otherwise read as merely 'large'. That flag describes the sign-flip permutation diagnostic, not the verdict: the verdict comes from the confidence interval, so it is not a statement that the verdict cannot be FAIL.
 
 | Group | n | Nonzero differences | MDE | Structurally underpowered |
 |---|---|---|---|---|

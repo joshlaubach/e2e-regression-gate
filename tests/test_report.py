@@ -27,12 +27,16 @@ from e2egate.report.render import ReportContext, write_report
 
 # Mirrors configs/gate.yaml's values except much smaller bootstrap/
 # permutation budgets (tests/test_gate_stats.py's _fast_config pattern),
-# since this file exercises rendering, not statistical calibration.
+# since this file exercises rendering, not statistical calibration. The PASS
+# sample-size floor is off (n_pass_min=0) because the 6-scenario fixture
+# groups could never PASS under gate.yaml's value of 60, which would leave
+# the PASS rendering paths untested.
 _SMALL_CONFIG = GateConfig(
     alpha=0.05,
     delta_rfs=0.25,
     delta_sensitivity=(0.10, 0.25, 0.50),
     n_min=5,
+    n_pass_min=0,
     bootstrap_resamples=500,
     permutation_exact_max_n=14,
     permutation_mc_draws=1000,
@@ -140,6 +144,31 @@ def test_synthetic_report_is_labelled_in_markdown_and_html(tmp_path):
         assert "SYNTHETIC DATA" in text
         assert "NOT WAYMO" in text
     assert "SYNTHETIC" in md_text.splitlines()[0]  # in the title line itself
+
+
+def test_hold_banner_names_the_sample_size_floor_when_it_is_the_reason(tmp_path):
+    """A group that clears the margin but is smaller than n_pass_min is
+    INCONCLUSIVE with an annotation. The HOLD banner must say that, not
+    just 'did not clear PASS', which reads as if the data disagreed."""
+    ctx = _build_context(tmp_path / "fixture", is_placebo=True, config=_SMALL_CONFIG)
+    floored = dataclasses.replace(_SMALL_CONFIG, n_pass_min=1000)
+    control_df, treatment_df = ctx.control_df, ctx.treatment_df
+    result = decisions.run_gate(control_df, treatment_df, floored, rng_seed=0)
+    banner_ctx = dataclasses.replace(ctx, gate_result=result)
+    out_dir = tmp_path / "out"
+    write_report(banner_ctx, out_dir)
+    for name in ("report.md", "report.html"):
+        text = (out_dir / name).read_text(encoding="ascii")
+        assert "sample-size floor" in text, name
+
+
+def test_power_section_explains_that_underpowered_describes_the_sign_flip_diagnostic(tmp_path):
+    ctx = _build_context(tmp_path / "fixture")
+    out_dir = tmp_path / "out"
+    write_report(ctx, out_dir)
+    for name in ("report.md", "report.html"):
+        text = (out_dir / name).read_text(encoding="ascii")
+        assert "not a statement that the verdict" in text, name
 
 
 def test_report_is_unlabelled_unless_the_caller_sets_is_synthetic(tmp_path):

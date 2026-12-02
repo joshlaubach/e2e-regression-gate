@@ -54,7 +54,12 @@ GATE_YAML = REPO_ROOT / "configs" / "gate.yaml"
 
 
 def _load_config(**overrides) -> gate_config.GateConfig:
-    cfg = gate_config.load_gate_config(GATE_YAML)
+    """configs/gate.yaml with the PASS sample-size floor switched off by
+    default: most tests here probe the statistical machinery on hand-sized
+    groups (n = 5 to 30) and would otherwise be unable to see a PASS. Tests
+    of the floor itself pass n_pass_min explicitly, and
+    test_gate_yaml_sets_a_substantial_n_pass_min pins the shipped value."""
+    cfg = dataclasses.replace(gate_config.load_gate_config(GATE_YAML), n_pass_min=0)
     return dataclasses.replace(cfg, **overrides) if overrides else cfg
 
 
@@ -387,6 +392,166 @@ def test_decide_zone_is_stable_when_mean_sits_exactly_on_the_margin(sample_size,
     verdict, annotation = decisions.decide_zone(ci.lo, ci.hi, delta)
     assert verdict == decisions.INCONCLUSIVE
     assert annotation is None
+    # Same answer when the sample-size floor is in play: a bound on the margin
+    # is neither a PASS nor the floor's INCONCLUSIVE-with-annotation.
+    assert decisions.decide_zone(ci.lo, ci.hi, delta, n=sample_size, n_pass_min=60) == (
+        decisions.INCONCLUSIVE,
+        None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5b. A PASS needs a minimum sample size (audit batch B)
+#
+# PASS is the safety claim ("provably no worse than -delta"). On realistic
+# paired differences (a mass at 0, a few +/-3 parse-failure transitions) with
+# the true mean exactly on the margin, a percentile bootstrap CI at the
+# Bonferroni level produces a false PASS far above its nominal 0.2% at small
+# n: about 29% at n=5, 15% at n=10, 9.5% at n=15, 3% at n=30, 0.8% at n=60 and
+# 0.6% at n=120 (40-seed averages; bootstrap-t, BCa and a Student-t interval
+# were compared and none controls it at small n either). The floor removes
+# the worst of it but not all: even at n=60 the rate is ~4x nominal. The gate
+# therefore refuses to PASS a group smaller than gate.yaml's n_pass_min; such
+# a group is INCONCLUSIVE. FAIL is unaffected: a false FAIL stays around
+# 0.3% (below 1%) at every n tried.
+# ---------------------------------------------------------------------------
+
+
+def test_decide_zone_refuses_pass_below_n_pass_min():
+    verdict, annotation = decisions.decide_zone(-0.05, 0.10, 0.25, n=20, n_pass_min=60)
+    assert verdict == decisions.INCONCLUSIVE
+    assert annotation == decisions.ANNOTATION_PASS_N_TOO_SMALL
+
+
+def test_decide_zone_allows_pass_at_and_above_n_pass_min():
+    for n in (60, 61, 479):
+        verdict, annotation = decisions.decide_zone(-0.05, 0.10, 0.25, n=n, n_pass_min=60)
+        assert verdict == decisions.PASS, n
+        assert annotation is None
+
+
+def test_n_pass_min_never_blocks_a_fail():
+    verdict, annotation = decisions.decide_zone(-0.50, -0.30, 0.25, n=8, n_pass_min=60)
+    assert verdict == decisions.FAIL
+    assert annotation is None
+
+
+def test_n_pass_min_does_not_touch_an_inconclusive_verdict():
+    verdict, annotation = decisions.decide_zone(-0.40, -0.10, 0.25, n=8, n_pass_min=60)
+    assert verdict == decisions.INCONCLUSIVE
+    assert annotation is None  # not the n-floor annotation: it would not have passed anyway
+
+
+def test_decide_zone_without_n_keeps_the_original_behaviour():
+    """Backward compatible: callers that do not pass n get no floor."""
+    assert decisions.decide_zone(-0.05, 0.10, 0.25) == (decisions.PASS, None)
+
+
+def test_gate_yaml_sets_a_substantial_n_pass_min():
+    cfg = gate_config.load_gate_config(GATE_YAML)
+    assert cfg.n_pass_min >= 60, (
+        "n_pass_min is the sample size below which a PASS is not certifiable; "
+        "the boundary false-PASS rate at n=30 is still ~13x nominal"
+    )
+
+
+def test_run_gate_does_not_pass_a_small_group_even_with_a_clean_ci():
+    d = np.zeros(20)  # constant 0: CI [0, 0], clear of -delta
+    control_df, treatment_df = _paired_df_from_d(d)
+    floor_off = decisions.run_gate(control_df, treatment_df, _fast_config(n_pass_min=0))
+    floor_on = decisions.run_gate(control_df, treatment_df, _fast_config(n_pass_min=60))
+    sensitivity_cols = [c for c in floor_on.table.columns if c.startswith("verdict_delta_")]
+    assert len(sensitivity_cols) == len(_fast_config().delta_sensitivity)
+    for group in ("Others", buckets.OVERALL):
+        row_off = floor_off.table.set_index("group").loc[group]
+        row_on = floor_on.table.set_index("group").loc[group]
+        assert row_off["verdict"] == decisions.PASS
+        assert row_on["verdict"] == decisions.INCONCLUSIVE
+        assert row_on["annotation"] == decisions.ANNOTATION_PASS_N_TOO_SMALL
+        # The delta-sensitivity columns must honour the floor too, otherwise
+        # the report would show PASS at a different margin for a group it
+        # refuses to certify at the real one.
+        for col in sensitivity_cols:
+            assert row_off[col] == decisions.PASS, col
+            assert row_on[col] == decisions.INCONCLUSIVE, col
+
+
+def test_a_small_overall_group_cannot_produce_a_ship_recommendation():
+    d = np.zeros(20)
+    control_df, treatment_df = _paired_df_from_d(d)
+    result = decisions.run_gate(
+        control_df,
+        treatment_df,
+        _fast_config(n_pass_min=60, safety_critical_buckets=("Others",)),
+    )
+    assert result.ship_recommendation == decisions.HOLD
+
+
+# A realistic paired-difference generator with a known true mean: 60% exactly
+# 0 (both models agree), 4% +3 and 10% -3 (parse-failure transitions), the
+# rest Gaussian with its mean solved so the overall mean is exactly `true_mean`.
+_P_ZERO, _P_UP, _P_DOWN = 0.60, 0.04, 0.10
+
+
+def _realistic_d(rng: np.random.Generator, n: int, true_mean: float) -> np.ndarray:
+    p_gauss = 1.0 - _P_ZERO - _P_UP - _P_DOWN
+    mu_gauss = (true_mean - (_P_UP * 3.0 - _P_DOWN * 3.0)) / p_gauss
+    u = rng.random(n)
+    d = rng.normal(mu_gauss, 0.5, n)
+    d = np.where(u < _P_ZERO, 0.0, d)
+    d = np.where((u >= _P_ZERO) & (u < _P_ZERO + _P_UP), 3.0, d)
+    d = np.where((u >= _P_ZERO + _P_UP) & (u < _P_ZERO + _P_UP + _P_DOWN), -3.0, d)
+    return d
+
+
+def _boundary_error_rates(n: int, n_pass_min: int, reps: int, seed: int) -> tuple[float, float]:
+    """(false PASS rate, false FAIL rate) when the true mean sits exactly on
+    -delta, using the production Bonferroni level and decide_zone."""
+    delta, m, alpha = 0.25, 12, 0.05
+    rng = np.random.default_rng(seed)
+    n_pass = n_fail = 0
+    for _ in range(reps):
+        d = _realistic_d(rng, n, true_mean=-delta)
+        ci = gate_stats.percentile_mean_ci(d, 1.0 - alpha / m, 1000, rng)
+        verdict, _ = decisions.decide_zone(ci.lo, ci.hi, delta, n=n, n_pass_min=n_pass_min)
+        n_pass += verdict == decisions.PASS
+        n_fail += verdict == decisions.FAIL
+    return n_pass / reps, n_fail / reps
+
+
+def test_realistic_boundary_generator_really_sits_on_the_margin():
+    """The calibration tests below are only meaningful if the null is the
+    boundary. (The earlier 'boundary null' in this file had mean -0.209 and
+    sd 0.1 against a realistic sd of ~1.2.)"""
+    d = _realistic_d(np.random.default_rng(0), 400_000, true_mean=-0.25)
+    assert d.mean() == pytest.approx(-0.25, abs=0.01)
+    assert 1.0 < d.std() < 1.4
+
+
+def test_without_a_floor_false_pass_at_small_n_is_many_times_nominal():
+    """Documents the hazard the floor exists for. If a better interval
+    later brings this under ~4% the floor can be relaxed deliberately."""
+    false_pass, _ = _boundary_error_rates(n=15, n_pass_min=0, reps=1500, seed=11)
+    assert false_pass > 0.04  # measured ~9%; nominal one-sided is 0.2%
+
+
+@pytest.mark.parametrize("n", [60, 120])
+def test_boundary_error_rates_at_and_above_the_floor_are_bounded(n):
+    false_pass, false_fail = _boundary_error_rates(n=n, n_pass_min=60, reps=2000, seed=100 + n)
+    # Over 40 independent seeds the false-PASS rate at 2000 replicates averaged
+    # 0.8% (SD 0.16%, max 1.25%) at n=60 and 0.6% (max 0.95%) at n=120, against
+    # a nominal 0.2%; the false-FAIL rate averaged 0.3% (max 0.5%). The seeds
+    # here are fixed, so the test is deterministic; the 1.5% bound sits about
+    # 4 SD above the n=60 mean and still catches the interval or the decision
+    # rule becoming anti-conservative by roughly 2x (a CI built at 98.75%
+    # instead of 99.58% is the kind of regression it is meant to see).
+    assert false_pass <= 0.015, f"false PASS {false_pass:.3%} at n={n}"
+    assert false_fail <= 0.015, f"false FAIL {false_fail:.3%} at n={n}"
+
+
+def test_no_group_below_the_floor_can_false_pass_at_all():
+    false_pass, _ = _boundary_error_rates(n=15, n_pass_min=60, reps=500, seed=12)
+    assert false_pass == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -745,25 +910,107 @@ def test_min_achievable_sign_flip_p_matches_2_pow_negative_k():
 
 
 def _simulated_power_at_delta(d, delta, alpha_corrected, n_replicates, rng):
-    """Brute-force power estimate: shift a resampled, re-centered draw
-    of `d` by -delta and measure how often the real sign-flip test
-    rejects at alpha_corrected. This is the test-only home of the
-    simulation power.py used to ship before the simplification pass
-    (PLAN.md D16) replaced the reported MDE with a closed form: it
-    exists here to calibrate that closed form, not to produce a number
-    the gate reports."""
+    """Brute-force power estimate for the rule the gate's verdict actually
+    uses: shift a resampled, re-centered draw of `d` by -delta and measure
+    how often the percentile bootstrap CI, two-sided at level
+    1 - alpha_corrected, excludes 0 from above (hi < 0). This is the
+    test-only calibration of power.py's closed form, not a number the gate
+    reports. (It used to simulate the sign-flip permutation test, which is
+    a diagnostic and not the verdict rule: audit finding, 2026-12-01.)"""
     n = d.shape[0]
     centered = d - d.mean()
     rejections = 0
     for _ in range(n_replicates):
         idx = rng.integers(0, n, size=n)
         replicate = centered[idx] - delta
-        result = gate_stats.sign_flip_permutation_test(
-            replicate, exact_max_n=14, mc_draws=2000, rng=rng
-        )
-        if result.p_value <= alpha_corrected:
+        ci = gate_stats.percentile_mean_ci(replicate, 1.0 - alpha_corrected, 1000, rng)
+        if ci.hi < 0.0:
             rejections += 1
     return rejections / n_replicates
+
+
+def test_mde_uses_the_ci_rules_two_sided_tail_and_a_t_quantile():
+    """The verdict CI is two-sided at level 1 - alpha_c, so excluding 0
+    needs the (1 - alpha_c/2) quantile, and at small n the Student-t
+    quantile with n-1 degrees of freedom, not the normal one (the old
+    formula used z at 1 - alpha_c: 2.638 vs 2.865 at alpha_c = 0.05/12,
+    and t = 3.07 at n = 15)."""
+    n, sigma, alpha_c, power = 15, 1.3, 0.05 / 12, 0.80
+    expected = (
+        sigma
+        / math.sqrt(n)
+        * (sp_stats.t.ppf(1.0 - alpha_c / 2.0, n - 1) + sp_stats.norm.ppf(power))
+    )
+    assert gate_power.mde_normal_approx(n, sigma, alpha_c, power) == pytest.approx(expected)
+    # Hard-coded reference values (so the test is not just the formula typed
+    # twice): t_(0.99792, 14) = 3.417 plus z_0.8 = 0.842 over sqrt(15)/1.3.
+    assert gate_power.mde_normal_approx(15, 1.3, 0.05 / 12, 0.80) == pytest.approx(
+        1.4296, abs=1e-3
+    )
+    assert gate_power.n_star_normal_approx(1.3, 0.25, 0.05 / 12, 0.80) == 376.0
+
+
+def test_n_star_degenerate_spreads():
+    assert gate_power.n_star_normal_approx(0.0, 0.25, 0.05 / 12, 0.80) == 1.0
+    assert math.isinf(gate_power.n_star_normal_approx(float("nan"), 0.25, 0.05 / 12, 0.80))
+
+
+def test_gate_config_requires_n_pass_min(tmp_path):
+    """n_pass_min is a deliberate safety setting, so a config that omits it
+    must fail loudly, naming the key, instead of silently defaulting."""
+    raw = GATE_YAML.read_text(encoding="ascii")
+    stripped = "\n".join(
+        line for line in raw.splitlines() if not line.startswith("n_pass_min")
+    )
+    path = tmp_path / "gate_no_floor.yaml"
+    path.write_text(stripped, encoding="ascii")
+    with pytest.raises(ValueError, match="n_pass_min"):
+        gate_config.load_gate_config(path)
+
+
+@pytest.mark.parametrize("sigma", [0.4, 1.3, 2.7])
+@pytest.mark.parametrize("delta", [0.25, 0.5])
+def test_n_star_is_the_smallest_n_whose_mde_reaches_delta(sigma, delta):
+    """n* and the MDE must be one formula read in two directions."""
+    alpha_c, power = 0.05 / 12, 0.80
+    n_star = int(gate_power.n_star_normal_approx(sigma, delta, alpha_c, power))
+    assert gate_power.mde_normal_approx(n_star, sigma, alpha_c, power) <= delta + 1e-12
+    assert gate_power.mde_normal_approx(n_star - 1, sigma, alpha_c, power) > delta
+
+
+@pytest.mark.parametrize(
+    "sigma,delta,power",
+    [
+        (1e200, 0.25, 0.80),  # spread so large the answer overflows a float
+        (1.3, 1e-20, 0.80),  # margin so small the answer overflows
+        (1.3, 0.25, 1.0),  # power 1.0 needs infinite sample size (z = inf)
+        (1.3, 0.25, 0.0),  # power 0.0 (z = -inf) must not crash either
+        (1e14, 0.25, 0.80),  # n ~ 1e30: beyond what the t quantile accepts
+    ],
+)
+def test_n_star_returns_inf_instead_of_crashing_on_extreme_inputs(sigma, delta, power):
+    """compute_power_report calls n_star for every underpowered group, so one
+    pathological group must not take down a whole gate run (the pre-change
+    code returned inf here; a first rewrite raised OverflowError/TypeError)."""
+    assert math.isinf(gate_power.n_star_normal_approx(sigma, delta, 0.05 / 12, power))
+
+
+def test_infeasible_sign_flip_does_not_mean_the_verdict_can_never_fail():
+    """'Structurally underpowered' is a statement about the sign-flip
+    diagnostic (its smallest achievable p, 2**-k, exceeds alpha/m). It is
+    NOT a statement that the verdict cannot FAIL: the verdict comes from the
+    CI, and a tight, clearly negative group fails at n=5 even though the
+    sign-flip test could never reject there. (The writeup used to say an
+    underpowered bucket 'can mathematically never produce a FAIL'.)"""
+    d = np.array([-3.0, -3.0, -3.5, -2.5, -3.0])
+    report = gate_power.compute_power_report(
+        d, alpha_corrected=0.05 / 12, power_target=0.80, delta=0.25, underpowered_mde_factor=2.0
+    )
+    assert report.structurally_underpowered is True
+    control_df, treatment_df = _paired_df_from_d(d)
+    result = decisions.run_gate(control_df, treatment_df, _fast_config())
+    verdict = result.table.set_index("group").loc["Others", "verdict"]
+    assert verdict == decisions.FAIL
 
 
 @pytest.mark.parametrize("n", [15, 116])
@@ -787,9 +1034,14 @@ def test_mde_normal_approx_tracks_simulated_power_curve(n):
         f"n={n}: simulated power did not increase with effect size "
         f"({power_low:.2f} at 0.3x MDE vs {power_high:.2f} at 2.0x MDE)"
     )
-    assert 0.35 <= power_at <= 0.95, (
+    # The closed form is conservative against the percentile bootstrap CI at
+    # small n (that CI is narrower than the t-based interval the formula
+    # assumes: the same effect behind the false-PASS finding), so power at
+    # the MDE sits at or above the 80% target. A band that only bounds it
+    # from below catches a formula that has become anti-conservative.
+    assert power_at >= 0.65, (
         f"n={n}: simulated power at the closed-form MDE is {power_at:.2f}, "
-        "expected it in a broad neighborhood of the 80% target"
+        "expected at or above roughly the 80% target"
     )
 
 

@@ -19,6 +19,9 @@ class GateConfig:
     delta_rfs: float
     delta_sensitivity: tuple[float, ...]
     n_min: int
+    # Smallest group that may be certified PASS. Below it a group whose CI
+    # clears -delta is INCONCLUSIVE instead (see decisions.decide_zone).
+    n_pass_min: int
     bootstrap_resamples: int
     permutation_exact_max_n: int
     permutation_mc_draws: int
@@ -32,6 +35,7 @@ _REQUIRED_KEYS = (
     "delta_rfs",
     "delta_sensitivity",
     "n_min",
+    "n_pass_min",
     "bootstrap_resamples",
     "permutation_exact_max_n",
     "permutation_mc_draws",
@@ -63,6 +67,7 @@ def load_gate_config(path: Path) -> GateConfig:
         delta_rfs=float(raw["delta_rfs"]),
         delta_sensitivity=tuple(float(x) for x in raw["delta_sensitivity"]),
         n_min=int(raw["n_min"]),
+        n_pass_min=int(raw["n_pass_min"]),
         bootstrap_resamples=int(raw["bootstrap_resamples"]),
         permutation_exact_max_n=int(raw["permutation_exact_max_n"]),
         permutation_mc_draws=int(raw["permutation_mc_draws"]),

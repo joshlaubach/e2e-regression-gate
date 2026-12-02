@@ -3,6 +3,14 @@ alpha: 0.05                       # family-wise error target
 delta_rfs: 0.25                   # non-inferiority margin, in RFS points
 delta_sensitivity: [0.10, 0.25, 0.50]
 n_min: 5                          # below this per bucket: NO-TEST (descriptives only)
+# Below this a group cannot be certified PASS (a clean CI gives INCONCLUSIVE
+# instead). On realistic paired differences with the true mean exactly on the
+# margin, the false-PASS rate of the percentile CI at the Bonferroni level is
+# ~29% at n=5, ~9.5% at n=15, ~3% at n=30, ~0.8% at n=60, ~0.6% at n=120
+# (nominal 0.2%; the floor removes the worst of it, not all of it);
+# bootstrap-t, BCa and a t interval do no better at small n. FAIL is not
+# gated: its false rate stays around 0.3% at every n tried.
+n_pass_min: 60
 bootstrap_resamples: 10000        # percentile bootstrap
 permutation_exact_max_n: 14       # full 2^n sign-flip enumeration up to this n
 permutation_mc_draws: 20000       # Monte Carlo draws above it

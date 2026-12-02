@@ -1,18 +1,36 @@
 """Power/MDE honesty (PLAN.md Section 6.4): for each group, the minimum
-detectable effect (MDE) the corrected sign-flip test can detect with
-`power_target` power at the group's actual n and empirical spread, plus
-an exact feasibility check, and (when the group cannot really resolve
-a delta-sized regression) the inverted n* needed to.
+detectable effect (MDE) at `power_target` power at the group's actual n
+and empirical spread, an exact feasibility check, and (when the group
+cannot really resolve a delta-sized regression) the inverted n* needed to.
+
+Two different things are reported here, and they answer different
+questions (audit finding, 2026-12-01):
+
+* The MDE and n* describe the rule that decides the verdict: the
+  Bonferroni-level two-sided bootstrap CI excluding 0. They use the
+  (1 - alpha_c/2) tail of that two-sided interval and, at small n, a
+  Student-t quantile with n-1 degrees of freedom (the normal quantile
+  understated the MDE by ~12% at n=15). n* is the smallest n whose MDE
+  is at most delta, so the two are one formula read in two directions.
+  They measure the power to detect a regression of a given size
+  against zero; certifying PASS or FAIL against the margin -delta needs
+  more (see decisions.decide_zone and n_pass_min).
+* The feasibility check is about the sign-flip permutation test, which
+  is a diagnostic and not the verdict rule. `structurally_underpowered`
+  therefore does NOT mean the verdict can never be FAIL: a tight, clearly
+  negative group can FAIL at n=5 even though the sign-flip test could
+  never reject there.
 
 The MDE is a single closed-form number (a standard one-sample power
-formula using a normal approximation to the sampling distribution of
-the *mean* of the differences: weaker than assuming the individual
-RFS scores are normal, and it improves with n via the central limit
-theorem). This closed form is validated by a brute-force simulation of
-the actual sign-flip test, kept in tests/test_gate_stats.py as a
-calibration check rather than shipped here: "validated by simulation"
-stays a real, checked claim without carrying a simulation's own
-implementation risk into the reported number.
+formula using an approximation to the sampling distribution of the
+*mean* of the differences: weaker than assuming the individual RFS
+scores are normal, and it improves with n via the central limit theorem).
+This closed form is checked against a brute-force simulation of the CI
+rule, kept in tests/test_gate_stats.py as a calibration check rather
+than shipped here. At small n the percentile bootstrap CI is narrower
+than the t-based interval the formula assumes, so the formula is
+conservative there (the simulation reaches higher power at the formula's
+MDE than the 80% target).
 
 That risk was concrete, not hypothetical: an earlier version of this
 module estimated the MDE by re-centering the observed d before
@@ -33,6 +51,8 @@ import numpy as np
 from scipy import stats as sp_stats
 
 _MDE_TOL = 1e-9  # matches gate/stats.py's sign-flip comparison tolerance
+_N_STAR_CEILING = 1e12  # a sample size beyond this is reported as inf
+_N_STAR_MAX_STEPS = 10_000  # bound on the t-quantile settling loops
 
 
 @dataclass(frozen=True)
@@ -64,38 +84,66 @@ def min_achievable_sign_flip_p(n_nonzero: int) -> float:
 def mde_normal_approx(
     n: int, sigma: float, alpha_corrected: float, power_target: float
 ) -> float:
-    """Closed-form one-sample one-sided power formula:
+    """Closed-form power formula for the gate's CI rule (a two-sided
+    interval at level 1 - alpha_c that must exclude 0):
 
-    Power(Delta; n, sigma, alpha_c) = Phi(Delta*sqrt(n)/sigma - z_(1-alpha_c))
+    Power(Delta; n, sigma, alpha_c) ~= Phi(Delta*sqrt(n)/sigma - t_(1-alpha_c/2, n-1))
 
     Solving for Delta at Power = power_target:
 
-    MDE = sigma / sqrt(n) * (z_(1-alpha_c) + z_(power_target))
+    MDE = sigma / sqrt(n) * (t_(1-alpha_c/2, n-1) + z_(power_target))
+
+    The Student-t quantile carries the small-n inflation of the critical
+    value; the power term stays normal (a non-central t would be exact but
+    is not worth the complexity at this level of approximation).
     """
     if n < 2:
         return float("nan")
-    z_alpha = sp_stats.norm.ppf(1.0 - alpha_corrected)
+    t_alpha = sp_stats.t.ppf(1.0 - alpha_corrected / 2.0, n - 1)
     z_power = sp_stats.norm.ppf(power_target)
-    return float(sigma / math.sqrt(n) * (z_alpha + z_power))
+    return float(sigma / math.sqrt(n) * (t_alpha + z_power))
 
 
 def n_star_normal_approx(
     sigma: float, delta: float, alpha_corrected: float, power_target: float
 ) -> float:
-    """Approximate sample size n* such that Power(delta; n*, sigma,
-    alpha_c) >= power_target, from inverting the same closed-form
-    formula as mde_normal_approx: the sample size to DETECT a
-    delta-sized regression at the target power, not a sample size that
-    "certifies" non-inferiority. Returns the ceiling, floored at 1
-    scenario (a formula result of 0 (e.g. sigma == 0, meaning any
-    nonzero shift is detected with certainty) still means "at least
-    one scenario needed", not zero)."""
+    """Smallest sample size n* with mde_normal_approx(n*, sigma, alpha_c,
+    power_target) <= delta: the same formula as the MDE read in the other
+    direction (so it carries the same t quantile). It is the sample size
+    to DETECT a delta-sized regression against zero at the target power,
+    not a sample size that "certifies" PASS or FAIL against the margin.
+    Floored at 1 scenario (sigma == 0 means any nonzero shift is detected
+    with certainty, which still needs at least one scenario)."""
     if delta <= 0:
         raise ValueError(f"n_star_normal_approx requires delta > 0, got {delta}")
-    z_alpha = sp_stats.norm.ppf(1.0 - alpha_corrected)
+    if not math.isfinite(sigma):
+        return float("inf")
+    if sigma == 0:
+        return 1.0
+    z_alpha = sp_stats.norm.ppf(1.0 - alpha_corrected / 2.0)
     z_power = sp_stats.norm.ppf(power_target)
-    raw = (sigma * (z_alpha + z_power) / delta) ** 2
-    return float(max(1, math.ceil(raw))) if math.isfinite(raw) else float("inf")
+    # Large-n (normal) answer. Overflowing floats, an infinite z (a power
+    # target of exactly 0 or 1) or an answer beyond what any real dataset
+    # could supply all mean "not achievable": report inf, never raise (this
+    # runs for every underpowered group, and one bad group must not abort a
+    # whole gate run).
+    with np.errstate(over="ignore", invalid="ignore"):
+        raw = float((sigma * (z_alpha + z_power) / delta) ** 2)
+    if not math.isfinite(raw) or raw > _N_STAR_CEILING:
+        return float("inf")
+    # Settle on the exact smallest n under the t quantile, which is a little
+    # larger than the normal answer. Both loops are bounded so float
+    # rounding can never keep one spinning.
+    n = max(2, math.ceil(raw))
+    for _ in range(_N_STAR_MAX_STEPS):
+        if mde_normal_approx(n, sigma, alpha_corrected, power_target) <= delta:
+            break
+        n += 1
+    for _ in range(_N_STAR_MAX_STEPS):
+        if n <= 2 or mde_normal_approx(n - 1, sigma, alpha_corrected, power_target) > delta:
+            break
+        n -= 1
+    return float(n)
 
 
 def compute_power_report(
