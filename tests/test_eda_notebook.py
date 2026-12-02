@@ -1,4 +1,4 @@
-"""Executes notebooks/02_eda_and_results.ipynb end to end on its synthetic
+"""Executes notebooks/03_eda_and_results.ipynb end to end on its synthetic
 fallback, so the notebook cannot silently rot as the library changes.
 
 The fallback is forced with E2E_EDA_FORCE_SYNTHETIC=1, so the test is the
@@ -25,7 +25,7 @@ import pytest
 from nbclient import NotebookClient
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOK = REPO_ROOT / "notebooks" / "02_eda_and_results.ipynb"
+NOTEBOOK = REPO_ROOT / "notebooks" / "03_eda_and_results.ipynb"
 FIGURES = REPO_ROOT / "docs" / "figures"
 
 _SYNTHETIC_ID = re.compile(r"synthetic-[a-z0-9_]+-\d{4}")
