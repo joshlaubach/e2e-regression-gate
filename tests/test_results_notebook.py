@@ -1,4 +1,4 @@
-"""Executes notebooks/03_eda_and_results.ipynb end to end on its synthetic
+"""Executes notebooks/02_results_and_decision.ipynb end to end on its synthetic
 fallback, so the notebook cannot silently rot as the library changes.
 
 The fallback is forced with E2E_EDA_FORCE_SYNTHETIC=1, so the test is the
@@ -12,11 +12,17 @@ with its outputs:
 * no scenario identifier appears in any text output (the notebook shows
   aggregates and anonymous examples only; synthetic ids stand in for the
   real ones, which use the same code path);
-* nothing is written under docs/figures in synthetic mode.
+* nothing is written under docs/figures in synthetic mode;
+* the synthetic illustration cells label their output [SYNTHETIC] and never touch
+  the real-data variables;
+* the Decision section is computed: the printed recommendation equals an
+  independent run of the gate, and no verdict word is typed into its cells;
+* the notebook as committed carries no outputs from a synthetic run.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -24,8 +30,13 @@ import nbformat
 import pytest
 from nbclient import NotebookClient
 
+from e2egate.gate import config as gate_config
+from e2egate.gate import decisions
+from e2egate.results import decision, loading
+from e2egate.results.config import load_results_config
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOK = REPO_ROOT / "notebooks" / "03_eda_and_results.ipynb"
+NOTEBOOK = REPO_ROOT / "notebooks" / "02_results_and_decision.ipynb"
 FIGURES = REPO_ROOT / "docs" / "figures"
 
 _SYNTHETIC_ID = re.compile(r"synthetic-[a-z0-9_]+-\d{4}")
@@ -87,11 +98,11 @@ def test_figures_actually_render(executed_notebook):
         for out in cell.get("outputs", [])
         if out.output_type in ("display_data", "execute_result")
     )
-    # 16 figures: bucket sizes, routing heatmap, speed (2 panels), future paths,
-    # distance vs speed, six examples, rater agreement, ECDF, per-bucket means,
-    # speed quartiles, failures by bucket, failure transitions, paired
-    # differences, gate forest plot, width/MDE, false-PASS curve.
-    assert n_png >= 16, f"only {n_png} figures rendered, expected 16"
+    # 17 figures: illustration forest plot, bucket sizes, routing heatmap, speed
+    # (2 panels), future paths, distance vs speed, six examples, rater agreement,
+    # ECDF, per-bucket means, speed quartiles, failures by bucket, failure
+    # transitions, paired differences, gate forest plot, width/MDE, false-PASS curve.
+    assert n_png >= 17, f"only {n_png} figures rendered, expected 17"
 
 
 def test_notebook_emits_no_warnings(executed_notebook):
@@ -136,6 +147,54 @@ def test_no_scenario_identifier_appears_in_any_text_output(executed_notebook):
     assert not leaked
 
 
+def _output_text(cell) -> str:
+    return "\n".join(_text_outputs(nbformat.v4.new_notebook(cells=[cell])))
+
+
+def test_illustration_cells_are_labelled_and_never_touch_the_real_rows(executed_notebook):
+    nb, _, _ = executed_notebook
+    cells = [c for c in nb.cells if c.cell_type == "code" and "synthetic-illustration" in c.metadata.get("tags", [])]
+    assert len(cells) >= 2
+    for cell in cells:
+        assert "[SYNTHETIC]" in _output_text(cell), cell.source[:80]
+        assert not re.search(r"\b(scored|index_df|session|CACHE_ROOT)\b", cell.source), cell.source[:80]
+
+
+def _decision_cells(nb):
+    start = next(
+        i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith("## 7. Decision")
+    )
+    return nb.cells[start:]
+
+
+def test_decision_section_types_no_verdict_word(executed_notebook):
+    nb, _, _ = executed_notebook
+    typed = [c.source for c in _decision_cells(nb) if re.search(r"\b(NO-SHIP|HOLD|SHIP|PASS|FAIL)\b", c.source)]
+    assert not typed
+
+
+def test_decision_equals_an_independent_run_of_the_gate(executed_notebook):
+    nb, _, _ = executed_notebook
+    printed = "\n".join(_text_outputs(nb))
+    line = re.search(r"^ship_recommendation: (\S+)$", printed, re.MULTILINE)
+    blocking = re.search(r"^blocking_groups: (\[.*\])$", printed, re.MULTILINE)
+    assert line and blocking
+
+    rcfg = load_results_config(REPO_ROOT / "configs" / "results.yaml")
+    session = loading.open_session(rcfg, REPO_ROOT, environ={"E2E_EDA_FORCE_SYNTHETIC": "1"})
+    scored = loading.load_scored(rcfg, session)
+    gate_cfg = gate_config.load_gate_config(REPO_ROOT / "configs" / "gate.yaml")
+    quick = dataclasses.replace(
+        gate_cfg, bootstrap_resamples=2000, permutation_mc_draws=2000
+    )  # as the notebook does off real data
+    expected = decision.run_champion_vs_candidate(scored["champion"], scored["candidate"], session.index, quick)
+
+    assert line.group(1) == expected.ship_recommendation
+    assert blocking.group(1) == str(expected.blocking_groups)
+    assert f"**Recommendation: {expected.ship_recommendation}.**" in printed
+    assert expected.ship_recommendation in {decisions.SHIP, decisions.HOLD, decisions.NO_SHIP}
+
+
 def test_synthetic_run_writes_nothing_to_docs_figures(executed_notebook):
     _, before, after = executed_notebook
     assert before == after
@@ -171,3 +230,8 @@ def test_committed_notebook_outputs_are_not_synthetic_unless_labelled():
     if "SYNTHETIC DATA - NOT WAYMO" in text:
         return  # a synthetic run: labelled, nothing further to check
     assert "Data mode: real." in text or text == ""
+
+
+def test_committed_notebook_carries_no_synthetic_outputs():
+    """Rule 12: the committed notebook ships cleared or real outputs, never a synthetic run."""
+    assert "SYNTHETIC DATA - NOT WAYMO" not in _saved_text()

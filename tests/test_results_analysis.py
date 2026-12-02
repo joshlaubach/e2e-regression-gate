@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -174,6 +178,48 @@ def test_bucket_mean_cis_skips_buckets_with_fewer_than_two_scenarios():
     assert row["lo"] <= 6.0 <= row["hi"]
 
 
+_CI_SCRIPT = """
+import json
+import pandas as pd
+from e2egate.results import analysis
+
+df = pd.DataFrame(
+    {
+        "scenario_id": [f"s{i}" for i in range(12)],
+        "cluster": ["A"] * 6 + ["B"] * 6,
+        "rfs": [4.0, 5.5, 6.0, 7.5, 8.0, 9.5, 4.0, 4.5, 6.5, 7.0, 8.5, 10.0],
+    }
+)
+cis = analysis.bucket_mean_cis({"champion": df}, ["champion"], ["A", "B"], {"champion": "Champ"})
+print(json.dumps(cis[["lo", "hi"]].values.tolist()))
+"""
+
+
+def _bucket_cis_in_fresh_process(hash_seed: str) -> list[list[float]]:
+    env = {**os.environ, "PYTHONHASHSEED": hash_seed, "PYTHONPATH": str(REPO_ROOT / "src")}
+    done = subprocess.run([sys.executable, "-c", _CI_SCRIPT], env=env, capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+
+def test_bucket_mean_cis_are_identical_across_python_hash_seeds():
+    first = _bucket_cis_in_fresh_process("1")
+    second = _bucket_cis_in_fresh_process("2")
+
+    assert first == second
+
+
+def test_bucket_mean_cis_change_with_the_seed_argument():
+    df = _scored([4.0, 5.5, 6.0, 7.5, 8.0, 9.5], [False] * 6)
+    args = ({"champion": df}, ["champion"], ["A"], {"champion": "Champ"})
+
+    default = analysis.bucket_mean_cis(*args)
+    again = analysis.bucket_mean_cis(*args)
+    other = analysis.bucket_mean_cis(*args, seed=2026)
+
+    assert default[["lo", "hi"]].equals(again[["lo", "hi"]])
+    assert not default[["lo", "hi"]].equals(other[["lo", "hi"]])
+
+
 def test_speed_quartile_cis_returns_one_row_per_role_and_bin(session):
     rng = np.random.default_rng(0)
     df = pd.DataFrame({"scenario_id": session.index["scenario_id"], "rfs": rng.uniform(4, 10, len(session.index))})
@@ -234,3 +280,73 @@ def test_false_pass_simulation_is_deterministic_and_reports_rates():
     assert first.equals(second)
     assert first[["false_pass", "false_fail"]].to_numpy().min() >= 0.0
     assert first[["false_pass", "false_fail"]].to_numpy().max() <= 1.0
+
+
+# --- illustration and decision (src/e2egate/results/{illustration,decision}.py) ---
+
+
+@pytest.fixture(scope="module")
+def illustration():
+    from e2egate.gate.config import load_gate_config
+    from e2egate.results import illustration as illustration_mod
+
+    results_cfg = load_results_config(REPO_ROOT / "configs" / "results.yaml")
+    gate_cfg = load_gate_config(REPO_ROOT / "configs" / "gate.yaml")
+    return illustration_mod.build_illustration(results_cfg, gate_cfg), gate_cfg
+
+
+def test_illustration_shows_every_verdict_and_blocks_on_the_degraded_bucket(illustration):
+    shown, _ = illustration
+
+    verdicts = set(shown.result.table["verdict"])
+    by_group = dict(zip(shown.result.table["group"], shown.result.table["verdict"], strict=True))
+
+    assert verdicts == {decisions.PASS, decisions.FAIL, decisions.INCONCLUSIVE, decisions.NO_TEST}
+    assert by_group["Pedestrians"] == decisions.FAIL
+    assert shown.result.ship_recommendation == decisions.NO_SHIP
+
+
+def test_run_champion_vs_candidate_matches_a_direct_gate_call(illustration):
+    from e2egate.results import decision
+
+    shown, _ = illustration
+    index = pd.DataFrame(
+        {
+            "scenario_id": shown.champion["scenario_id"],
+            "ego_speed_mps": 5.0,
+            "routing_command": "GO_STRAIGHT",
+        }
+    )
+
+    via_helper = decision.run_champion_vs_candidate(shown.champion, shown.candidate, index, shown.gate_cfg)
+    direct = decisions.run_gate(shown.champion, shown.candidate, shown.gate_cfg, covariates_df=index, rng_seed=0)
+
+    pd.testing.assert_frame_equal(via_helper.table, direct.table)
+    assert via_helper.ship_recommendation == direct.ship_recommendation
+
+
+def test_explain_decision_names_the_failing_group_and_the_parse_failure_split(illustration):
+    from e2egate.results import decision
+
+    shown, _ = illustration
+
+    result = decision.explain_decision(shown.result, shown.gate_cfg, shown.champion, shown.candidate)
+
+    assert result.recommendation == shown.result.ship_recommendation
+    assert result.blocking_groups == tuple(shown.result.blocking_groups)
+    text = " ".join(result.reasons)
+    assert "Pedestrians is FAIL" in text
+    assert "failed to parse" in text
+
+
+def test_explain_decision_says_a_small_safety_bucket_is_under_the_pass_floor(illustration):
+    from e2egate.results import decision
+
+    shown, _ = illustration
+    table = shown.result.table.copy()
+    table.loc[table["group"] == "Cyclists", ["n", "verdict"]] = [20, decisions.INCONCLUSIVE]
+    hold = decisions.GateResult(table=table, ship_recommendation=decisions.HOLD, blocking_groups=["Cyclists"])
+
+    result = decision.explain_decision(hold, shown.gate_cfg, shown.champion, shown.candidate)
+
+    assert any("Cyclists is INCONCLUSIVE and cannot be certified PASS" in r for r in result.reasons)
