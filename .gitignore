@@ -31,3 +31,14 @@ Thumbs.db
 # Env / secrets
 .env
 graphify-out/
+
+# Never commit data-shaped or secret-shaped files, whatever their folder
+.ipynb_checkpoints/
+*.npz
+*.npy
+*.parquet
+*.jpg
+*.jpeg
+.env*
+*.pem
+.claude/worktrees/

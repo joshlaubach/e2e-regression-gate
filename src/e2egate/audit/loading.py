@@ -124,7 +124,7 @@ def _synthetic_frame(rng: np.random.Generator) -> Image.Image:
         0,
         255,
     )
-    return Image.fromarray(pixels.astype(np.uint8), "L").convert("RGB")
+    return Image.fromarray(pixels.astype(np.uint8)).convert("RGB")  # 2-D uint8 is greyscale
 
 
 def _build_synthetic_cache(cache_root: Path, cfg: AuditConfig) -> pd.DataFrame:
@@ -138,7 +138,7 @@ def _build_synthetic_cache(cache_root: Path, cfg: AuditConfig) -> pd.DataFrame:
     )
     rng = np.random.default_rng(cfg.seed)
     for scenario_id in index["scenario_id"]:
-        for frame_file in cache.frames_dir(cache_root, scenario_id).iterdir():
+        for frame_file in sorted(cache.frames_dir(cache_root, scenario_id).iterdir(), key=lambda p: p.name):
             _synthetic_frame(rng).save(frame_file, "JPEG")
     return index
 
@@ -178,24 +178,34 @@ def _pad(rows: list[list[list[float]]], width: int) -> np.ndarray:
 def load_arrays(cache_root: Path, index: pd.DataFrame) -> ScenarioArrays:
     """Read every scenario's ego history, logged future and rater trajectories (JSON only)."""
     ids = list(index["scenario_id"])
+    if not ids:
+        raise ValueError("the index has no scenarios, so there is nothing to load")
     ego_rows, gt_rows, rat_rows, rat_scores, rat_t_last, routing = [], [], [], [], [], []
     started = time.perf_counter()
-    for scenario_id in ids:
+    for position, scenario_id in enumerate(ids):
         ego = json.loads(cache.ego_path(cache_root, scenario_id).read_text(encoding="utf-8"))
         labels = json.loads(cache.labels_path(cache_root, scenario_id).read_text(encoding="utf-8"))
+        if not ego["history"] or not labels["gt_trajectory"]["waypoints"]:
+            raise ValueError(f"scenario at position {position} has an empty ego history or logged future")
         routing.append(ego["routing_command"])
         ego_rows.append([[s["t_offset_s"], s["x"], s["y"], s["heading_rad"], s["speed_mps"]] for s in ego["history"]])
         gt_rows.append([[w["t_offset_s"], w["x"], w["y"]] for w in labels["gt_trajectory"]["waypoints"]])
         rat_rows.append([[[w["x"], w["y"]] for w in r["waypoints"]] for r in labels["rater_trajectories"]])
         rat_scores.append([r["score"] for r in labels["rater_trajectories"]])
-        rat_t_last.append([r["waypoints"][-1]["t_offset_s"] for r in labels["rater_trajectories"]])
+        # A rater path with no waypoints is a missing rater: length 0, no end time.
+        rat_t_last.append(
+            [r["waypoints"][-1]["t_offset_s"] if r["waypoints"] else np.nan for r in labels["rater_trajectories"]]
+        )
     load_seconds = time.perf_counter() - started
 
     n = len(ids)
+    longest_rater = max((len(r) for rr in rat_rows for r in rr), default=0)
+    if longest_rater == 0:
+        raise ValueError("no scenario has a rater trajectory with any waypoints")
     gt = _pad(gt_rows, 3)
     # Rater paths need not match the future's length: on the real data most run one step
     # past it and some stop early, so pad to the longest and keep each one's length.
-    rat = np.full((n, _RATERS_PER_SCENARIO, max(len(r) for rr in rat_rows for r in rr), 2), np.nan)
+    rat = np.full((n, _RATERS_PER_SCENARIO, longest_rater, 2), np.nan)
     rat_len = np.zeros((n, _RATERS_PER_SCENARIO), dtype=int)
     last_t = np.full((n, _RATERS_PER_SCENARIO), np.nan)
     score = np.full((n, _RATERS_PER_SCENARIO), np.nan)
@@ -221,10 +231,13 @@ def load_arrays(cache_root: Path, index: pd.DataFrame) -> ScenarioArrays:
 
 def full_read_milliseconds(cache_root: Path, ids: list[str], sample_size: int) -> float:
     """Mean time (ms) to read one whole scenario (JSON and all camera JPEGs)."""
+    sample = ids[:sample_size]
+    if not sample:
+        raise ValueError("no scenarios to time (empty id list or sample size 0)")
     started = time.perf_counter()
-    for scenario_id in ids[:sample_size]:
+    for scenario_id in sample:
         cache.read_scenario(cache_root, scenario_id)
-    return (time.perf_counter() - started) / sample_size * 1e3
+    return (time.perf_counter() - started) / len(sample) * 1e3
 
 
 def scenario_meta(index: pd.DataFrame, arrays: ScenarioArrays, real: bool) -> pd.DataFrame:

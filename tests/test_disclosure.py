@@ -141,3 +141,18 @@ def test_prose_helpers_hide_one_to_four_but_state_zero():
     assert d.mask_share_text(np.array([True] * 2 + [False] * 8)) == "<5"
     assert d.mask_share_text(np.array([True] * 5 + [False] * 15)) == "25.0%"
     assert d.mask_share_text(np.zeros(9, dtype=bool)) == "none"
+
+
+def test_a_share_whose_complement_is_small_is_hidden_too():
+    # 98 of 100 shown as 98.0% would reveal that only 2 scenarios are the other group.
+    assert d.share_text(98, 100) == "nearly all"
+    assert d.share_text(96, 100) == "nearly all"
+    assert d.share_text(95, 100) == "95.0%"
+    assert d.share_text(100, 100) == "100.0%"  # nothing is left over to name
+
+
+def test_mask_share_text_hides_a_small_complement():
+    import numpy as np
+
+    assert d.mask_share_text(np.array([True] * 97 + [False] * 3)) == "nearly all"
+    assert d.mask_share_text(np.ones(30, dtype=bool)) == "100.0%"

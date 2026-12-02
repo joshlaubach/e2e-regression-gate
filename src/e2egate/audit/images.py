@@ -34,7 +34,8 @@ class ImageProfile:
             mean brightness, contrast = grey-level std, Laplacian variance, glare share,
             share of black pixels).
         unreadable: images that could not be decoded.
-        duplicate_groups: groups of scenarios whose images are byte-identical.
+        duplicate_groups: groups of two or more different scenarios with byte-identical images
+            (identical frames from two cameras of one scenario do not count).
     """
 
     table: pd.DataFrame
@@ -45,7 +46,10 @@ class ImageProfile:
 def frame_path(cache_root: Path, scenario_id: str, camera: str) -> Path:
     """Path of one scenario's frame for ``camera``."""
     folder = cache.frames_dir(cache_root, scenario_id)
-    return next(p for p in folder.glob("*.jpg") if cache.parse_frame_filename(p.name)[0] == camera)
+    for path in sorted(folder.glob("*.jpg"), key=lambda p: p.name):
+        if cache.parse_frame_filename(path.name)[0] == camera:
+            return path
+    raise FileNotFoundError(f"no {camera} frame for the scenario in {folder.name!r}")
 
 
 def load_gray(source: Path | bytes, reduce_factor: int) -> tuple[np.ndarray, tuple[int, int]]:
@@ -105,7 +109,7 @@ def profile_images(cache_root: Path, ids: list[str], cfg: ImagesConfig) -> Image
     return ImageProfile(
         table=pd.DataFrame(rows, columns=TABLE_COLUMNS),
         unreadable=unreadable,
-        duplicate_groups=sum(len(v) > 1 for v in hashes.values()),
+        duplicate_groups=sum(len(set(v)) > 1 for v in hashes.values()),
     )
 
 
@@ -116,10 +120,12 @@ def full_resolution_levels(
 
     Used only to pick example scenarios; the audit's statistics use the reduced decode.
     """
-    levels = [load_gray(frame_path(cache_root, s, camera), 1)[0] for s in ids]
-    brightness = np.array([g.mean() for g in levels])
-    saturated = np.array([(g >= cfg.saturated_level).mean() for g in levels])
-    return brightness, saturated
+    brightness, saturated = [], []
+    for scenario_id in ids:
+        gray = load_gray(frame_path(cache_root, scenario_id, camera), 1)[0]
+        brightness.append(gray.mean())
+        saturated.append((gray >= cfg.saturated_level).mean())
+    return np.array(brightness), np.array(saturated)
 
 
 def camera_table(table: pd.DataFrame) -> pd.DataFrame:

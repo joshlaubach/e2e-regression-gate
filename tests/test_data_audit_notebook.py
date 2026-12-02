@@ -10,7 +10,10 @@ it exists) the findings document carries no identifiers or paths either.
 from __future__ import annotations
 
 import ast
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import nbformat
@@ -21,10 +24,40 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = REPO_ROOT / "notebooks" / "01_data_audit.ipynb"
 FINDINGS = REPO_ROOT / "docs" / "data_audit_findings.md"
 PLOTS = REPO_ROOT / "src" / "e2egate" / "audit" / "plots.py"
+PUBLIC_TEXT_DIRS = ("docs", "plans")
+FRAME_LOADERS = ("frame_path", "frame_grid", "surround_view", "load_gray", "read_scenario")
 
 _SYNTHETIC_ID = re.compile(r"synthetic-[a-z0-9_]+-\d{4}")
 _REAL_SCENARIO_ID = re.compile(r"\b[0-9a-f]{32}-\d+\b")
 _LOCAL_PATH = re.compile(r"(?:[A-Za-z]:\\Users\\|/home/[a-z0-9_]+/|/Users/[A-Za-z0-9_]+/|\\\\wsl)")
+
+
+# Small counts in sentences: "range 1 to 12 over shards", "3 shards", "from 2 and 40".
+_SMALL_COUNT_PROSE = [
+    re.compile(r"\b(?:range|from|between)\s+[1-4]\s+(?:to|and)\s+\d+"),
+    re.compile(r"(?<![\d.])[1-4]\s+(?:scenarios?|shards?|sequences?|recordings?)\b"),
+]
+
+
+_THRESHOLD_PHRASE = re.compile(r"\bat least [1-4]\b")
+
+
+def _prose_small_counts(text: str) -> list[str]:
+    """Bare counts of 1 to 4 in sentences (table rows are checked separately)."""
+    prose = [line for line in text.splitlines() if not line.startswith("|")]
+    # "at least N <unit>" states a method threshold (e.g. the ICC's minimum group size), not a count of scenes.
+    prose = [_THRESHOLD_PHRASE.sub("at least N", line) for line in prose]
+    return [m.group(0) for line in prose for pat in _SMALL_COUNT_PROSE for m in pat.finditer(line)]
+
+
+def _image_outputs(cell) -> list[str]:
+    return [
+        mime
+        for out in cell.get("outputs", [])
+        if out.output_type in ("display_data", "execute_result")
+        for mime in out.data
+        if mime.startswith("image/")
+    ]
 
 
 def _text_outputs(nb) -> list[str]:
@@ -186,3 +219,99 @@ def test_committed_findings_doc_has_no_ids_or_paths():
     assert not _REAL_SCENARIO_ID.search(text)
     assert not _SYNTHETIC_ID.search(text)
     assert not _LOCAL_PATH.search(text)
+
+
+def test_no_committed_output_is_a_jpeg():
+    """Camera frames are JPEGs; matplotlib figures are PNGs. A jpeg output is a frame."""
+    jpegs = [
+        c.source[:60] for c in _committed_nb().cells if c.cell_type == "code" and "image/jpeg" in _image_outputs(c)
+    ]
+    assert not jpegs, jpegs
+
+
+def test_no_committed_image_output_in_a_cell_that_loads_frames():
+    """Even without the `frames` tag, a cell that calls a frame loader must not keep an image."""
+    bad = [
+        c.source[:60]
+        for c in _committed_nb().cells
+        if c.cell_type == "code" and _image_outputs(c) and any(name in c.source for name in FRAME_LOADERS)
+    ]
+    assert not bad, bad
+
+
+def test_the_output_scan_catches_a_jpeg_and_an_image_in_a_frame_loading_cell():
+    nb = nbformat.v4.new_notebook()
+    cell = nbformat.v4.new_code_cell("plots.frame_grid(...)")
+    cell.outputs = [nbformat.v4.new_output("display_data", data={"image/jpeg": "x", "text/plain": "y"})]
+    nb.cells.append(cell)
+    assert _image_outputs(nb.cells[0]) == ["image/jpeg"]
+    assert any(name in nb.cells[0].source for name in FRAME_LOADERS)
+
+
+def _public_text_files() -> list[Path]:
+    return sorted(p for d in PUBLIC_TEXT_DIRS for p in (REPO_ROOT / d).rglob("*.md"))
+
+
+def test_docs_and_plans_hold_no_ids_or_local_paths():
+    files = _public_text_files()
+    assert files, "expected markdown under docs/ and plans/"
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert not _REAL_SCENARIO_ID.search(text), path.name
+        assert not _SYNTHETIC_ID.search(text), path.name
+        assert not _LOCAL_PATH.search(text), path.name
+
+
+def test_prose_scan_finds_small_counts_and_ignores_big_ones():
+    assert _prose_small_counts("median 5, range 1 to 12 over 93 shards.")
+    assert _prose_small_counts("only 3 shards held it")
+    assert not _prose_small_counts("median 5, range <5 to 12 over 93 shards, 2000 times, 3 raters.")
+    assert not _prose_small_counts("| range 1 to 12 | 2 shards |")  # table rows have their own check
+    assert not _prose_small_counts("over shards with at least 2 scenarios (intraclass correlation)")
+    assert _prose_small_counts("at least 2 scenarios, and only 3 shards held it")  # a real count still caught
+
+
+def test_committed_findings_doc_has_no_bare_small_counts_in_prose():
+    if not FINDINGS.exists():
+        pytest.skip("findings doc not generated yet (needs a run on the real cache)")
+    assert not _prose_small_counts(FINDINGS.read_text(encoding="ascii"))
+
+
+# --- the pre-commit hook ------------------------------------------------------
+
+
+def _git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    return done.stdout
+
+
+def _notebook_json(frame_png: bool) -> str:
+    nb = nbformat.v4.new_notebook()
+    cell = nbformat.v4.new_code_cell("plots.frame_grid()")
+    cell.metadata["tags"] = ["frames"]
+    if frame_png:
+        cell.outputs = [nbformat.v4.new_output("display_data", data={"image/png": "AAAA"})]
+    nb.cells.append(cell)
+    return nbformat.writes(nb)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+@pytest.mark.parametrize("name", ["plain.ipynb", "with space.ipynb"])
+def test_pre_commit_hook_strips_frames_from_staged_notebooks_even_with_spaces_in_the_name(tmp_path, name):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    for script in ("pre-commit", "strip_frame_outputs.py"):
+        shutil.copy(REPO_ROOT / "scripts" / script, repo / "scripts" / script)
+    (repo / name).write_text(_notebook_json(frame_png=True), encoding="utf-8")
+    _git(repo, "add", "--", name)
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+    subprocess.run(["bash", "scripts/pre-commit"], cwd=repo, check=True, env=env, capture_output=True)
+    staged = _git(repo, "show", f":{name}")
+    assert "image/png" not in staged
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+def test_pre_commit_hook_also_covers_copied_notebooks():
+    hook = (REPO_ROOT / "scripts" / "pre-commit").read_text(encoding="utf-8")
+    assert "--diff-filter=ACMR" in hook and "-z" in hook

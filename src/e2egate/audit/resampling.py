@@ -26,13 +26,16 @@ def intraclass_correlation(values: np.ndarray, groups: np.ndarray, min_group_siz
     x, g = values[ok], groups[ok]
     members = [x[g == s] for s in np.unique(g) if (g == s).sum() >= min_group_size]
     k, total = len(members), sum(len(a) for a in members)
-    if k < 2:
-        return 0.0, float(total)
+    if k < 2 or total <= k:  # one group, or every group has a single member: no within-group variance
+        return 0.0, float(total) if k < 2 else total / k
     grand = np.concatenate(members).mean()
     msb = sum(len(a) * (a.mean() - grand) ** 2 for a in members) / (k - 1)
     msw = sum(((a - a.mean()) ** 2).sum() for a in members) / (total - k)
     m0 = (total - sum(len(a) ** 2 for a in members) / total) / (k - 1)
-    return max((msb - msw) / (msb + (m0 - 1) * msw), 0.0), total / k
+    denominator = msb + (m0 - 1) * msw
+    if denominator <= 0:  # constant values: no variance at all, so nothing is shared
+        return 0.0, total / k
+    return max((msb - msw) / denominator, 0.0), total / k
 
 
 def group_mean_intervals(
@@ -56,7 +59,7 @@ def group_mean_intervals(
     sequence_codes = pd.factorize(sequence)[0]
     rows: list[tuple] = []
     for name in taxonomy.CLUSTERS:
-        in_type = (cluster == name).to_numpy()
+        in_type = ((cluster == name).to_numpy()) & ~np.isnan(values)  # a missing value is not an observation
         if in_type.sum() == 0:
             rows.append((name, 0, np.nan, np.nan, np.nan))
             continue

@@ -21,13 +21,20 @@ def bucket_counts(index: pd.DataFrame) -> pd.Series:
 def bucket_tables(counts: pd.Series, n: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(raw, shown) table of scenarios per type with percentage share.
 
-    The shown share reads ``<5 scenarios`` wherever the count itself is suppressed.
+    The shown table carries a Total row, so suppression also stops a hidden count from
+    being recovered by subtracting the shown ones from the total. The shown share reads
+    ``<5 scenarios`` (or ``withheld``) wherever the count itself is hidden.
     """
     raw = counts.rename("scenarios").to_frame()
     raw["share_pct"] = (100 * raw["scenarios"] / n).round(1)
-    shown = disclosure.suppress_counts(raw[["scenarios"]])
+    with_total = raw[["scenarios"]].copy()
+    with_total.loc["Total"] = with_total["scenarios"].sum()
+    shown = disclosure.suppress_counts(with_total)
+    shares = (100 * with_total["scenarios"] / n).round(1)
+    hidden_text = {disclosure.HIDDEN: "<5 scenarios", disclosure.WITHHELD: disclosure.WITHHELD}
     shown["share_pct"] = [
-        ("<5 scenarios" if v == "<5" else f"{p:.1f}") for v, p in zip(shown["scenarios"], raw["share_pct"], strict=True)
+        hidden_text.get(v, f"{p:.1f}") if isinstance(v, str) else f"{p:.1f}"
+        for v, p in zip(shown["scenarios"], shares, strict=True)
     ]
     return raw, shown
 
