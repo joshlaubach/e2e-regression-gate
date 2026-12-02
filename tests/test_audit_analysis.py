@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -148,4 +150,59 @@ def test_bootstrap_resamples_whole_sequences_so_correlated_scenarios_widen_the_i
     grouped = resampling.group_mean_intervals(
         values, cluster, pd.Series([f"s{i // 4}" for i in range(40)]), 2000, (2.5, 97.5), np.random.default_rng(3)
     ).loc["Cyclists"]
-    assert grouped["ci_high"] - grouped["ci_low"] >= independent["ci_high"] - independent["ci_low"]
+    width = lambda row: row["ci_high"] - row["ci_low"]  # noqa: E731
+    assert width(grouped) > 1.3 * width(independent)  # 4 identical scenarios per sequence: about 2x wider
+
+
+def test_bootstrap_drops_missing_values_instead_of_returning_nan():
+    cluster = pd.Series(["Cyclists"] * 30)
+    sequence = pd.Series([f"s{i}" for i in range(30)])
+    values = np.random.default_rng(0).normal(5, 1, 30)
+    values[:4] = np.nan
+    row = resampling.group_mean_intervals(values, cluster, sequence, 300, (2.5, 97.5), np.random.default_rng(1)).loc[
+        "Cyclists"
+    ]
+    assert row["n"] == 26
+    assert np.isfinite([row["mean speed (m/s)"], row["ci_low"], row["ci_high"]]).all()
+
+
+def test_icc_of_constant_values_is_zero_not_nan():
+    values = np.full(20, 3.0)
+    groups = np.repeat(np.arange(4), 5)
+    assert resampling.intraclass_correlation(values, groups, 2) == (0.0, 5.0)
+
+
+def test_icc_with_single_member_groups_is_zero_not_a_division_error():
+    values = np.arange(6, dtype=float)
+    assert resampling.intraclass_correlation(values, np.arange(6), 1)[0] == 0.0
+
+
+@pytest.mark.parametrize("k", [0, 60])
+def test_knn_neighbors_outside_the_data_is_a_clear_error(audit_cfg, k):
+    cfg = dataclasses.replace(audit_cfg.mining, knn_neighbors=k)
+    with pytest.raises(ValueError, match="knn_neighbors"):
+        mining.build_feature_space(_blob(), cfg)
+
+
+def test_bucket_total_row_triggers_secondary_suppression():
+    # 4 hidden + 20 shown + total 24: the shown 20 would let a reader recover 24 - 20 = 4.
+    counts = pd.Series({c: 0 for c in taxonomy.CLUSTERS})
+    counts["Cyclists"], counts["Pedestrians"], counts["Others"] = 4, 20, 100
+    raw, shown = tagging.bucket_tables(counts, 124)
+    assert shown.loc["Cyclists", "scenarios"] == "<5"
+    assert shown.loc["Pedestrians", "scenarios"] == "withheld"  # else the hidden 4 is 124 - 120
+    assert shown.loc["Total", "scenarios"] == 124
+
+
+def test_withheld_bucket_hides_its_share_too():
+    counts = pd.Series({c: 0 for c in taxonomy.CLUSTERS})
+    counts["Cyclists"], counts["Pedestrians"] = 4, 10  # total 14: 14 - 10 = 4 would be recoverable
+    _, shown = tagging.bucket_tables(counts, 14)
+    assert shown.loc["Pedestrians", "scenarios"] == "withheld"
+    assert shown.loc["Pedestrians", "share_pct"] == "withheld"
+    assert raw_share_not_leaked(shown)
+
+
+def raw_share_not_leaked(shown: pd.DataFrame) -> bool:
+    hidden = shown["scenarios"].isin(["<5", "withheld"])
+    return not shown.loc[hidden, "share_pct"].str.fullmatch(r"\d+(\.\d+)?").any()

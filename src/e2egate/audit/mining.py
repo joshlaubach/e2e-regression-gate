@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from scipy.spatial.distance import cdist
 
 from e2egate.audit.config import MiningConfig
 from e2egate.audit.kinematics import Motion
@@ -71,7 +72,11 @@ def build_feature_space(features: np.ndarray, cfg: MiningConfig) -> FeatureSpace
     spread = np.nanstd(features, 0)
     z = np.nan_to_num((features - np.nanmean(features, 0)) / np.where(spread == 0, 1, spread))
     _, singular, components = np.linalg.svd(z, full_matrices=False)
-    distance = np.linalg.norm(z[:, None, :] - z[None, :, :], axis=2)
+    if not 1 <= cfg.knn_neighbors < len(z):
+        raise ValueError(
+            f"knn_neighbors must be between 1 and {len(z) - 1} for {len(z)} scenarios, got {cfg.knn_neighbors}"
+        )
+    distance = cdist(z, z)
     np.fill_diagonal(distance, np.inf)
     knn = np.sort(distance, axis=1)[:, cfg.knn_neighbors - 1]
     return FeatureSpace(
