@@ -130,6 +130,14 @@ def test_group_stats_hidden_below_five_and_extremes_below_twenty():
     assert out.loc["c", "max"] == 3.5
 
 
+def test_an_empty_group_keeps_its_zero_and_its_labels():
+    # A group with no scenarios has no statistics to protect; "<5" would misstate it.
+    df = pd.DataFrame({"n": [0, 40], "mean": [np.nan, 3.0], "verdict": ["NO-TEST", "PASS"]}, index=["a", "b"])
+    out = d.suppress_stats(df)
+    assert out.loc["a", "n"] == 0
+    assert out.loc["a", "verdict"] == "NO-TEST"
+
+
 def test_shown_writes_raw_then_returns_suppressed(tmp_path):
     df = pd.DataFrame({"x": [1, 50]}, index=["rare", "common"])
     out = d.shown(df, "tbl", kind="counts", raw_dir=tmp_path)

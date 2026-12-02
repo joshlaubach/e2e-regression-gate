@@ -147,11 +147,14 @@ def suppress_counts(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def suppress_stats(df: pd.DataFrame, n_col: str = "n") -> pd.DataFrame:
-    """Hide a group's statistics when n < MIN_STAT, and its min/max when n < MIN_EXTREME."""
+    """Hide a group's statistics when 0 < n < MIN_STAT, and its min/max when n < MIN_EXTREME.
+
+    An empty group (n = 0) has no statistics to protect and keeps its row as is.
+    """
     out = df.astype(object).copy()
-    small = df[n_col] < MIN_STAT
+    small = (df[n_col] > 0) & (df[n_col] < MIN_STAT)
     out.loc[small, :] = HIDDEN
-    mid = (~small) & (df[n_col] < MIN_EXTREME)
+    mid = (df[n_col] >= MIN_STAT) & (df[n_col] < MIN_EXTREME)
     for col in df.columns:
         if str(col).lower().endswith(("min", "max")):
             out.loc[mid, col] = HIDDEN_EXTREME
