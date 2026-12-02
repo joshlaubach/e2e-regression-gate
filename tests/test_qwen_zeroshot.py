@@ -130,7 +130,7 @@ def test_upsample_to_4hz_passes_through_anchor_points_at_integer_seconds():
     points = [(1.0, 0.1), (2.0, 0.2), (3.0, 0.3), (4.0, 0.4), (5.0, 0.5)]
     waypoints = qz.upsample_to_4hz(points)
     by_t = {round(w.t_offset_s, 2): w for w in waypoints}
-    for (x, y), t in zip(points, [1.0, 2.0, 3.0, 4.0, 5.0]):
+    for (x, y), t in zip(points, [1.0, 2.0, 3.0, 4.0, 5.0], strict=True):
         assert by_t[t].x == pytest.approx(x, abs=1e-9)
         assert by_t[t].y == pytest.approx(y, abs=1e-9)
 
