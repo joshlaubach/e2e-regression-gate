@@ -39,10 +39,19 @@ dependencies = [
 # 3.11).
 report = [
     "matplotlib>=3.10",
-    "seaborn>=0.13",  # only the EDA notebook (notebooks/02_eda_and_results.ipynb)
+    "seaborn>=0.13",  # only the EDA notebook (notebooks/03_eda_and_results.ipynb)
+]
+# Data audit (notebooks/01_data_audit.ipynb, src/e2egate/audit/): see requirements-audit.txt for
+# the exact versions the real-data run used.
+audit = [
+    "matplotlib>=3.10",
+    "pillow>=11",
+    "ipython>=8",
 ]
 dev = [
     "pytest>=8",
+    "pillow>=11",
+    "ipython>=8",
     "jupyter>=1",
     "nbclient>=0.10",
     "matplotlib>=3.10",
@@ -90,3 +99,17 @@ packages = ["src/e2egate"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import e2egate from this checkout's src/ whatever else is pip-installed.
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY"]
+ignore = ["E501"]  # long f-string note text is kept on one line on purpose
+
+[tool.ruff.lint.isort]
+known-first-party = ["e2egate"]
