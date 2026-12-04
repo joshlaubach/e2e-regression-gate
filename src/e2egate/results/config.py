@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from e2egate.data import taxonomy
+
 REQUIRED_SYNTHETIC_ROLES = ("champion", "candidate")  # the roles built from noisy_rows
 
 
@@ -154,11 +156,18 @@ def load_results_config(path: Path | str) -> ResultsConfig:
         raise ValueError(f"results config has unknown sections {unknown}")
     palette = dict(_section(raw, "palette"))
     if "seq_blue" in palette:
+        if not isinstance(palette["seq_blue"], list):
+            raise ValueError("palette.seq_blue must be a list of colours")
         palette["seq_blue"] = tuple(palette["seq_blue"])
     models = {}
     for role, spec in _section(raw, "synthetic_models").items():
         spec = dict(spec)
         if "worse_clusters" in spec:
+            names = spec["worse_clusters"]
+            if not isinstance(names, list) or not set(names) <= set(taxonomy.CLUSTERS):
+                raise ValueError(
+                    f"synthetic_models.{role}.worse_clusters must be a list of known buckets, got {names!r}"
+                )
             spec["worse_clusters"] = tuple(spec["worse_clusters"])
         models[str(role)] = _build(SyntheticModelConfig, spec, f"synthetic_models.{role}")
     return ResultsConfig(

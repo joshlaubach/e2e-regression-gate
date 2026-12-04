@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from e2egate.data import cache, taxonomy
+from e2egate.data import cache, disclosure, taxonomy
 from e2egate.gate import decisions
 from e2egate.gate import stats as gate_stats
 
@@ -105,6 +105,49 @@ def routing_mix(index: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     counts = pd.crosstab(index["cluster"], index["routing_command"])
     counts = counts.loc[counts.sum(axis=1).sort_values(ascending=False).index]
     return counts, counts.div(counts.sum(axis=1), axis=0) * 100
+
+
+def _publishable(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` suppressed with totals, in sorted order; every cell withheld when no
+    pattern of withholding can protect it (fail closed rather than draw it)."""
+    canonical = table.sort_index().sort_index(axis=1)
+    try:
+        safe = disclosure.suppress_counts(disclosure.with_totals(canonical))
+    except disclosure.SuppressionError:
+        safe = pd.DataFrame(disclosure.WITHHELD, index=canonical.index, columns=canonical.columns)
+    return safe.loc[table.index, table.columns]
+
+
+def shown_routing(counts: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(row percentages, labels) of the routing cross-tab that may be published.
+
+    Cells the small-cell rule hides are NaN in the percentages and carry "<5" or
+    "withheld" in the labels (empty string elsewhere). The cross-tab is suppressed in
+    sorted order, as the audit notebook publishes it, so both hide the same cells;
+    two different patterns for one table would undo each other.
+    """
+    safe = _publishable(counts)
+    hidden = safe.isin([disclosure.HIDDEN, disclosure.WITHHELD])
+    pct = counts.div(counts.sum(axis=1), axis=0) * 100
+    return pct.mask(hidden), safe.where(hidden, "")
+
+
+def shown_failure_pct(fail_pct: pd.DataFrame, sizes: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(percentages, labels) of per-bucket parse failures that may be published.
+
+    A percentage next to a bucket size gives back the count, so each model's
+    bucket-by-(failed, parsed) table is suppressed with totals. Hidden entries are
+    NaN, with "<5" or "withheld" in the labels (empty string elsewhere).
+    """
+    n = sizes.loc[fail_pct.index]
+    pct, labels = fail_pct.astype(float), pd.DataFrame("", index=fail_pct.index, columns=fail_pct.columns)
+    for column in fail_pct.columns:
+        failed = (fail_pct[column] / 100 * n).round().astype(int)
+        safe = _publishable(pd.DataFrame({"failed": failed, "parsed": n - failed}))["failed"]
+        hidden = safe.isin([disclosure.HIDDEN, disclosure.WITHHELD])
+        pct[column] = pct[column].mask(hidden)
+        labels[column] = safe.where(hidden, "")
+    return pct, labels
 
 
 def _xy(waypoints: Sequence[Mapping[str, float]]) -> np.ndarray:

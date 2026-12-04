@@ -287,15 +287,11 @@ def test_exact_permutation_p_matches_monte_carlo_p(n):
     rng_data = np.random.default_rng(400 + n)
     d = _bounded_lumpy_sample(rng_data, n) - 0.15
 
-    exact = gate_stats.sign_flip_permutation_test(
-        d, exact_max_n=14, mc_draws=20000, rng=np.random.default_rng(1)
-    )
+    exact = gate_stats.sign_flip_permutation_test(d, exact_max_n=14, mc_draws=20000, rng=np.random.default_rng(1))
     assert exact.method == "exact"
     assert exact.n_patterns == 2**n
 
-    mc = gate_stats.sign_flip_permutation_test(
-        d, exact_max_n=0, mc_draws=20000, rng=np.random.default_rng(2)
-    )
+    mc = gate_stats.sign_flip_permutation_test(d, exact_max_n=0, mc_draws=20000, rng=np.random.default_rng(2))
     assert mc.method == "monte_carlo"
     assert mc.n_patterns == 20000
 
@@ -307,9 +303,7 @@ def test_exact_permutation_p_matches_monte_carlo_p(n):
 def test_monte_carlo_permutation_used_above_exact_max_n():
     rng_data = np.random.default_rng(55)
     d = _bounded_lumpy_sample(rng_data, 20) - 0.1
-    result = gate_stats.sign_flip_permutation_test(
-        d, exact_max_n=14, mc_draws=5000, rng=np.random.default_rng(1)
-    )
+    result = gate_stats.sign_flip_permutation_test(d, exact_max_n=14, mc_draws=5000, rng=np.random.default_rng(1))
     assert result.method == "monte_carlo"
     assert result.n_patterns == 5000
 
@@ -346,9 +340,7 @@ def test_bonferroni_level_plumbing_matches_hand_computed_alpha_over_m():
 
     seed = 7
     via_hand_level = gate_stats.percentile_mean_ci(d, hand_level, 2000, np.random.default_rng(seed))
-    via_formula = gate_stats.percentile_mean_ci(
-        d, 1.0 - alpha / m, 2000, np.random.default_rng(seed)
-    )
+    via_formula = gate_stats.percentile_mean_ci(d, 1.0 - alpha / m, 2000, np.random.default_rng(seed))
     assert via_hand_level.lo == via_formula.lo
     assert via_hand_level.hi == via_formula.hi
 
@@ -571,9 +563,7 @@ def test_adjustment_prognostic_covariate_point_estimate_equals_mean_exactly():
     speed = rng.uniform(0.0, 20.0, n)
     routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], n)
     d = -0.15 + 0.08 * (speed - speed.mean()) + rng.normal(0.0, 0.15, n)
-    cov = pd.DataFrame(
-        {"scenario_id": [f"s{i}" for i in range(n)], "ego_speed_mps": speed, "routing_command": routing}
-    )
+    cov = pd.DataFrame({"scenario_id": [f"s{i}" for i in range(n)], "ego_speed_mps": speed, "routing_command": routing})
     res = gate_adjust.covariate_adjusted_estimate(d, cov)
     assert res.available, res.reason
     assert res.mean_diff_adjusted == pytest.approx(np.mean(d), abs=1e-9)
@@ -936,17 +926,11 @@ def test_mde_uses_the_ci_rules_two_sided_tail_and_a_t_quantile():
     formula used z at 1 - alpha_c: 2.638 vs 2.865 at alpha_c = 0.05/12,
     and t = 3.07 at n = 15)."""
     n, sigma, alpha_c, power = 15, 1.3, 0.05 / 12, 0.80
-    expected = (
-        sigma
-        / math.sqrt(n)
-        * (sp_stats.t.ppf(1.0 - alpha_c / 2.0, n - 1) + sp_stats.norm.ppf(power))
-    )
+    expected = sigma / math.sqrt(n) * (sp_stats.t.ppf(1.0 - alpha_c / 2.0, n - 1) + sp_stats.norm.ppf(power))
     assert gate_power.mde_normal_approx(n, sigma, alpha_c, power) == pytest.approx(expected)
     # Hard-coded reference values (so the test is not just the formula typed
     # twice): t_(0.99792, 14) = 3.417 plus z_0.8 = 0.842 over sqrt(15)/1.3.
-    assert gate_power.mde_normal_approx(15, 1.3, 0.05 / 12, 0.80) == pytest.approx(
-        1.4296, abs=1e-3
-    )
+    assert gate_power.mde_normal_approx(15, 1.3, 0.05 / 12, 0.80) == pytest.approx(1.4296, abs=1e-3)
     assert gate_power.n_star_normal_approx(1.3, 0.25, 0.05 / 12, 0.80) == 376.0
 
 
@@ -959,9 +943,7 @@ def test_gate_config_requires_n_pass_min(tmp_path):
     """n_pass_min is a deliberate safety setting, so a config that omits it
     must fail loudly, naming the key, instead of silently defaulting."""
     raw = GATE_YAML.read_text(encoding="ascii")
-    stripped = "\n".join(
-        line for line in raw.splitlines() if not line.startswith("n_pass_min")
-    )
+    stripped = "\n".join(line for line in raw.splitlines() if not line.startswith("n_pass_min"))
     path = tmp_path / "gate_no_floor.yaml"
     path.write_text(stripped, encoding="ascii")
     with pytest.raises(ValueError, match="n_pass_min"):
@@ -1040,8 +1022,7 @@ def test_mde_normal_approx_tracks_simulated_power_curve(n):
     # the MDE sits at or above the 80% target. A band that only bounds it
     # from below catches a formula that has become anti-conservative.
     assert power_at >= 0.65, (
-        f"n={n}: simulated power at the closed-form MDE is {power_at:.2f}, "
-        "expected at or above roughly the 80% target"
+        f"n={n}: simulated power at the closed-form MDE is {power_at:.2f}, expected at or above roughly the 80% target"
     )
 
 
@@ -1125,9 +1106,7 @@ def test_failure_transition_summary_not_part_of_gate_table():
     sids, cl = _cluster_assignment(counts)
     rfs_control = _rfs_like(rng, len(sids))
     fail_flags_treatment = list(rng.random(len(sids)) < 0.1)
-    rfs_treatment = np.where(
-        fail_flags_treatment, 4.0, np.clip(rfs_control + rng.normal(0, 0.1, len(sids)), 4.0, 10.0)
-    )
+    rfs_treatment = np.where(fail_flags_treatment, 4.0, np.clip(rfs_control + rng.normal(0, 0.1, len(sids)), 4.0, 10.0))
     control_df = _scored_df(sids, "champ", cl, rfs_control, failure_flags=[False] * len(sids))
     treatment_df = _scored_df(sids, "cand", cl, rfs_treatment, failure_flags=fail_flags_treatment)
 
@@ -1230,9 +1209,7 @@ def test_run_gate_covariates_df_wiring_end_to_end():
 
     speed = rng.uniform(0.0, 20.0, len(sids))
     routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], len(sids))
-    covariates_df = pd.DataFrame(
-        {"scenario_id": sids, "ego_speed_mps": speed, "routing_command": routing}
-    )
+    covariates_df = pd.DataFrame({"scenario_id": sids, "ego_speed_mps": speed, "routing_command": routing})
 
     result = decisions.run_gate(control_df, treatment_df, cfg, covariates_df=covariates_df, rng_seed=1)
 
@@ -1271,3 +1248,14 @@ def test_gate_config_loads_from_yaml_with_expected_values():
     assert cfg.power_target == 0.80
     assert cfg.underpowered_mde_factor == 2.0
     assert cfg.safety_critical_buckets == ("Construction", "Pedestrians", "Cyclists", "Cut-ins")
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_a_non_finite_score_is_refused_rather_than_softening_the_verdict(bad):
+    sids = [f"s{i}" for i in range(20)]
+    clusters = ["Cyclists"] * 20
+    control = _scored_df(sids, "champ", clusters, np.full(20, 9.0))
+    treatment = _scored_df(sids, "cand", clusters, np.r_[bad, np.full(19, 5.0)])
+
+    with pytest.raises(ValueError, match="non-finite rfs"):
+        decisions.compute_paired_diffs(control, treatment)

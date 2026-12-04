@@ -91,6 +91,11 @@ def compute_paired_diffs(
         dups = df.loc[df["scenario_id"].duplicated(), "scenario_id"].unique().tolist()
         if dups:
             raise ValueError(f"{name} has duplicate scenario_id value(s): {sorted(dups)[:10]}")
+        # A NaN would blank a group's interval and read as INCONCLUSIVE, which can
+        # turn a NO-SHIP into a HOLD without a word.
+        non_finite = int((~np.isfinite(df["rfs"].to_numpy(dtype=float))).sum())
+        if non_finite:
+            raise ValueError(f"{name} has {non_finite} non-finite rfs value(s)")
 
     control_ids = set(control_df["scenario_id"])
     treatment_ids = set(treatment_df["scenario_id"])

@@ -39,7 +39,7 @@ dependencies = [
 # 3.11).
 report = [
     "matplotlib>=3.10",
-    "seaborn>=0.13",  # only the EDA notebook (notebooks/03_eda_and_results.ipynb)
+    "seaborn>=0.13",  # only the EDA notebook (notebooks/02_results_and_decision.ipynb)
 ]
 # Data audit (notebooks/01_data_audit.ipynb, src/e2egate/audit/): see requirements-audit.txt for
 # the exact versions the real-data run used.

@@ -315,3 +315,23 @@ def test_pre_commit_hook_strips_frames_from_staged_notebooks_even_with_spaces_in
 def test_pre_commit_hook_also_covers_copied_notebooks():
     hook = (REPO_ROOT / "scripts" / "pre-commit").read_text(encoding="utf-8")
     assert "--diff-filter=ACMR" in hook and "-z" in hook
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+def test_pre_commit_hook_refuses_a_partially_staged_notebook(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    for script in ("pre-commit", "strip_frame_outputs.py"):
+        shutil.copy(REPO_ROOT / "scripts" / script, repo / "scripts" / script)
+    notebook = repo / "nb.ipynb"
+    notebook.write_text(_notebook_json(frame_png=False), encoding="utf-8")
+    _git(repo, "add", "--", "nb.ipynb")
+    staged_before = _git(repo, "show", ":nb.ipynb")
+    notebook.write_text(_notebook_json(frame_png=True), encoding="utf-8")  # changed after staging
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+
+    done = subprocess.run(["bash", "scripts/pre-commit"], cwd=repo, env=env, capture_output=True, text=True)
+
+    assert done.returncode != 0 and "unstaged changes" in done.stderr
+    assert _git(repo, "show", ":nb.ipynb") == staged_before

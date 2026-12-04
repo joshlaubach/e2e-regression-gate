@@ -24,6 +24,11 @@ fi
 
 git diff --cached --name-only -z --diff-filter=ACMR -- '*.ipynb' |
   while IFS= read -r -d '' nb; do
+    # Re-adding a partially staged notebook would commit changes nobody staged.
+    if ! git diff --quiet -- "$nb"; then
+      echo "pre-commit: $nb has unstaged changes; stage or stash them, then commit again" >&2
+      exit 1
+    fi
     "$py" scripts/strip_frame_outputs.py "$nb"
     git add -- "$nb"
   done
