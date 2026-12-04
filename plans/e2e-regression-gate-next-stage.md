@@ -4,7 +4,7 @@ Objective: take the portfolio repo from "audit notebook refactored" to "two clea
 a small API, CI, and figure-returning plots ready for a website", using an Opus lead that
 plans and integrates and Haiku/Sonnet subagents that execute steps in parallel git worktrees.
 
-Status: v2, adversarial review applied (see Review log); awaiting user approval. Owner: Opus lead.
+Status: v2, approved and complete: steps 0 to 7 are merged (PR #17). Owner: Opus lead.
 Created 2026-12-01. Mode: full (git + gh available, remote joshlaubach/e2e-regression-gate,
 default branch `main`).
 
@@ -528,12 +528,14 @@ no CRITICAL/HIGH review findings open.
 | 4 | done | PR #10 | |
 | 5 | done | PR #5 | |
 | 6 | done | PR #16 | real-data outputs identical |
-| 7 | in review | `step-7-integration` | see the Review log |
+| 7 | done | PR #17 | see the Review log |
 
 ### Deferred from the Step 7 reviews
 
 - Provenance: pin the model revision and library versions, write a run manifest, and fail on mismatch.
-- Parse failures: classify the unreadable outputs and test one fix through the gate.
+- Parse failures: classified in `docs/parse_failures.md`. Still open: test one fix (keep the first five pairs of
+  a six-pair answer, rule written down before scoring) through the gate, and look into the answers that repeat
+  one point.
 - Latency and memory comparison of bf16 and int4.
 - Statistics: justify or change the multiplicity rule for PASS; resample the empirical differences in the
   false-PASS simulation; shard-level resampling; mask early-stopping rater paths in the geometry features.
@@ -577,3 +579,5 @@ no CRITICAL/HIGH review findings open.
   non-finite scores softening a verdict, the partial-staging hole in the pre-commit hook, a config
   validation gap, several captions, and documents that still quoted the July run. Remaining items are
   listed under Status.
+- 2026-12-04 Step 7 merged (PR #17); merged branches and worktrees removed. Follow-up: parse failures
+  classified from the saved predictions; the parser and the verdict are unchanged.

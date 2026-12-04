@@ -140,6 +140,13 @@ _FULL_LINE_RE = re.compile(rf"^\s*{_PAIR}(?:\s*,\s*{_PAIR}){{4}}\s*\.?\s*$")
 _PAIR_CAPTURE_RE = re.compile(rf"\[\s*({_NUM})\s*,\s*({_NUM})\s*\]")
 
 
+def find_pairs(text: str) -> tuple[tuple[tuple[float, float], ...], str]:
+    """(every complete [x,y] pair in ``text``, whatever text is left once they are
+    removed). Used to describe outputs; it does not decide whether one parses."""
+    pairs = tuple((float(x), float(y)) for x, y in _PAIR_CAPTURE_RE.findall(text))
+    return pairs, _PAIR_CAPTURE_RE.sub("", text)
+
+
 def parse_waypoint_text(raw_text: Optional[str]) -> Optional[tuple[tuple[float, float], ...]]:
     """Parse a model response into exactly 5 (x, y) pairs (t=1s..5s, in
     that order), or return None if it does not match the required
