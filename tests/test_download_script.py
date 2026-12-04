@@ -175,9 +175,7 @@ def test_release_lock_never_removes_a_lock_owned_by_another_process(tmp_path):
 @needs_sandbox_python
 def test_manifest_updates_are_atomic_idempotent_and_leave_no_temp_files(tmp_path):
     result = _run_bash(
-        "manifest_mark_processed shard_a\n"
-        "manifest_mark_processed shard_b\n"
-        "manifest_mark_processed shard_a",
+        "manifest_mark_processed shard_a\nmanifest_mark_processed shard_b\nmanifest_mark_processed shard_a",
         tmp_path,
     )
     assert result.returncode == 0, result.stderr
@@ -195,10 +193,7 @@ def test_shard_names_with_quotes_are_stored_verbatim_not_executed(tmp_path):
     hostile = "val_x'; import os; os.system('touch PWNED'); y='\"z"
     # The value travels through the environment, not the program text, so
     # the test itself cannot be the source of any quoting accident.
-    program = (
-        f'set -euo pipefail\nsource "{SCRIPT}"\n'
-        'manifest_mark_processed "$HOSTILE"\nmanifest_processed_shards\n'
-    )
+    program = f'set -euo pipefail\nsource "{SCRIPT}"\nmanifest_mark_processed "$HOSTILE"\nmanifest_processed_shards\n'
     result = subprocess.run(
         ["bash", "-c", program],
         cwd=tmp_path,

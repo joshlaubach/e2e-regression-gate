@@ -144,9 +144,7 @@ def test_low_label_in_trust_region_is_not_floored_to_four():
     score must NOT be floored up to 4 just because that rater exists."""
     pred_wps = _straight(1.0)
     low_rater = RaterTrajectory(score=1.0, waypoints=_straight(1.0))
-    far_raters = tuple(
-        RaterTrajectory(score=9.0, waypoints=_straight(1.0, y=10.0)) for _ in range(2)
-    )
+    far_raters = tuple(RaterTrajectory(score=9.0, waypoints=_straight(1.0, y=10.0)) for _ in range(2))
     record = _make_record("low-label", (low_rater,) + far_raters)
     prediction = _make_prediction("low-label", pred_wps)
 
@@ -159,9 +157,7 @@ def test_low_label_in_trust_region_is_not_floored_to_four():
 
 def test_fully_outside_trust_region_is_floored_to_four():
     pred_wps = _straight(1.0)
-    far_raters = tuple(
-        RaterTrajectory(score=9.0, waypoints=_straight(1.0, y=100.0)) for _ in range(3)
-    )
+    far_raters = tuple(RaterTrajectory(score=9.0, waypoints=_straight(1.0, y=100.0)) for _ in range(3))
     record = _make_record("far-away", far_raters)
     prediction = _make_prediction("far-away", pred_wps)
 

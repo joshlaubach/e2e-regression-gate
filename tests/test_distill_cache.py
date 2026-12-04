@@ -44,9 +44,7 @@ def test_lookup_raw_cluster_tag_two_frames_same_sequence_both_resolve():
 
 def test_lookup_raw_cluster_tag_missing_scenario_raises():
     with pytest.raises(NotImplementedError):
-        distill_cache._lookup_raw_cluster_tag(
-            {"scn-0001": {"scenario_cluster": "X"}}, "scn-9999-058"
-        )
+        distill_cache._lookup_raw_cluster_tag({"scn-0001": {"scenario_cluster": "X"}}, "scn-9999-058")
 
 
 def test_lookup_raw_cluster_tag_none_tag_map_raises():

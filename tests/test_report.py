@@ -107,14 +107,10 @@ def _build_context(tmp_path, *, is_placebo=False, config=_SMALL_CONFIG) -> Repor
 
     if is_placebo:
         candidate_id = "champion_rep"
-        candidate_rows = [
-            dataclasses.replace(r, model_id=candidate_id, seed=1) for r in champion_rows
-        ]
+        candidate_rows = [dataclasses.replace(r, model_id=candidate_id, seed=1) for r in champion_rows]
     else:
         candidate_id = "candidate"
-        candidate_rows = _build_predictions(
-            cache_root, candidate_id, rng, regressed={"Cyclists": ((2.0, 2.0), 0.5)}
-        )
+        candidate_rows = _build_predictions(cache_root, candidate_id, rng, regressed={"Cyclists": ((2.0, 2.0), 0.5)})
 
     control_df = _score(cache_root, pred_root, champion_rows, "champion")
     treatment_df = _score(cache_root, pred_root, candidate_rows, candidate_id)
@@ -215,7 +211,7 @@ def test_html_is_self_contained(tmp_path):
     assert "<script src=" not in html_text
     # Both plots must be embedded as data URIs, not sibling-file references.
     assert html_text.count("data:image/png;base64,") == 2
-    assert "forest_plot.png" not in html_text.replace("forest_plot.png\"", "")
+    assert "forest_plot.png" not in html_text.replace('forest_plot.png"', "")
 
 
 def test_markdown_has_all_required_sections(tmp_path):
@@ -261,9 +257,7 @@ def test_no_test_group_renders_without_blank_or_garbage_cells(tmp_path):
     write_report(ctx, tmp_path / "out")
     md = (tmp_path / "out" / "report.md").read_text(encoding="ascii")
 
-    no_test_groups = ctx.gate_result.table.loc[
-        ctx.gate_result.table["verdict"] == decisions.NO_TEST, "group"
-    ].tolist()
+    no_test_groups = ctx.gate_result.table.loc[ctx.gate_result.table["verdict"] == decisions.NO_TEST, "group"].tolist()
     assert no_test_groups, "fixture must include a NO-TEST group to exercise this path"
 
     for group in no_test_groups:
