@@ -7,3 +7,6 @@
 *.npz binary
 *.pt binary
 *.safetensors binary
+# Run records hash these files byte for byte.
+docs/*.md text eol=lf
+docs/*.json text eol=lf

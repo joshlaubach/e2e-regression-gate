@@ -90,6 +90,7 @@ data = [
 #   uv venv env-model --python 3.12
 #   uv pip install -e ".[model]" --python env-model/bin/python \
 #       --extra-index-url https://download.pytorch.org/whl/cu128
+# Add `-c constraints-model.txt` for the exact versions behind the published results.
 model = [
     "torch==2.11.0+cu128",
     "torchvision==0.26.0+cu128",

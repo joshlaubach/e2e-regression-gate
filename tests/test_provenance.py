@@ -138,3 +138,13 @@ def test_predict_score_gate_leave_a_chain_of_records(tmp_path):
     scored = record["inputs"]["control_scores"]["run"]
     assert scored["step"] == "score"
     assert scored["inputs"]["predictions"]["run"]["step"] == "predict"
+
+
+@pytest.mark.parametrize("report", ["parse_failures.md", "keep_first_five_results.md"])
+def test_committed_reports_match_their_run_records(report):
+    record = provenance.read_record(REPO / "docs" / report)
+
+    published = json.loads((REPO / "docs" / "published_run.json").read_text(encoding="ascii"))
+    champion = published["predictions"]["qwen_zs_bf16"]["sha256"]
+    assert record["inputs"]["champion_predictions"]["sha256"] == champion
+    assert published["model"]["hf_revision"] == qz.HF_REVISION

@@ -1,0 +1,78 @@
+{
+  "analysis_environment": {
+    "packages": {
+      "matplotlib": "3.11.2",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "scipy": "1.18.1",
+      "seaborn": "0.13.2"
+    },
+    "used_for": "scoring and the committed notebooks"
+  },
+  "cache_index_sha256": "aa4fe5349842c260c9560c126fa26ba3860c89f1c228a7c7a54072e29e8d571e",
+  "evidence": "No package in the model environment was installed or reinstalled after the first prediction file was written (install-folder timestamps).",
+  "model": {
+    "hf_model_id": "Qwen/Qwen2.5-VL-3B-Instruct",
+    "hf_revision": "66285546d2b821cf421d4f5eb2576359d3770cd3"
+  },
+  "prediction_environment": {
+    "gpu": {
+      "cuda": "12.8",
+      "name": "NVIDIA GeForce RTX 5080 Laptop GPU"
+    },
+    "packages": {
+      "accelerate": "1.16.0",
+      "bitsandbytes": "0.50.2",
+      "numpy": "2.5.4",
+      "pandas": "3.1.2",
+      "pillow": "13.0.0",
+      "pyarrow": "26.0.1",
+      "qwen-vl-utils": "0.0.14",
+      "scipy": "1.18.1",
+      "tokenizers": "0.23.3",
+      "torch": "2.11.0+cu128",
+      "torchvision": "0.26.0+cu128",
+      "transformers": "5.25.0"
+    },
+    "python": "3.12.13",
+    "system": "Linux"
+  },
+  "predictions": {
+    "kinematic": {
+      "model_config_hash": [
+        "1d571c81c29a"
+      ],
+      "rows": 479,
+      "sha256": "224bf7b18f18cf4469abe7703ef1092e76d189b19940714ddb5651911d937cd9",
+      "written_utc": "2026-12-02T01:34:20+00:00"
+    },
+    "qwen_zs_bf16": {
+      "model_config_hash": [
+        "31cabe87c9f0"
+      ],
+      "rows": 479,
+      "sha256": "dd8d301f95b5d0cbde5ed16e64c2a38e9174b154db3769475dff82b80e17b9c9",
+      "written_utc": "2026-12-02T02:02:09+00:00"
+    },
+    "qwen_zs_bf16_rep": {
+      "model_config_hash": [
+        "6c43d1a5dc23"
+      ],
+      "rows": 479,
+      "sha256": "cfa5c9e38042c58389d3db172d1c7aa43b21422f5921c13ef68c0a9b2bedbfb9",
+      "written_utc": "2026-12-02T02:26:09+00:00"
+    },
+    "qwen_zs_int4": {
+      "model_config_hash": [
+        "4e72c503e738"
+      ],
+      "rows": 479,
+      "sha256": "e7b82d31118e7b2c7eed806fd6246293b6e415d46a3b33fc318749af99a47db3",
+      "written_utc": "2026-12-02T02:54:44+00:00"
+    }
+  },
+  "recorded_after_the_fact": true,
+  "recorded_utc": "2026-12-04T23:24:30+00:00",
+  "run": "published predictions, 2026-12-01"
+}

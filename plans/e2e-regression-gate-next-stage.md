@@ -532,7 +532,8 @@ no CRITICAL/HIGH review findings open.
 
 ### Deferred from the Step 7 reviews
 
-- Provenance: pin the model revision and library versions, write a run manifest, and fail on mismatch.
+- Provenance: done for new runs (`docs/reproducibility.md`). The July run stays unreplayable; the committed
+  notebooks do not print a record yet.
 - Parse failures: classified (`docs/parse_failures.md`) and the keep-first-five repair compared through the gate
   (`docs/keep_first_five_results.md`, exploratory). Still open: why many answers repeat one point, and testing a
   prompt or constrained-decoding fix on data not already used to choose it.
@@ -583,3 +584,5 @@ no CRITICAL/HIGH review findings open.
   classified from the saved predictions; the parser and the verdict are unchanged.
 - 2026-12-04 Follow-up: keep-first-five rule committed before scoring, then run. Overall changes sign and passes;
   the recommendation stays HOLD. Strict parser and result of record unchanged.
+- 2026-12-04 Follow-up: run records, pinned model snapshot and version constraints added; published run recorded
+  after the fact and 40 scenarios per model replayed identically.
