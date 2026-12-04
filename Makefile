@@ -16,7 +16,7 @@ help:
 	@echo "  test     Run the test suite (includes ASCII compliance)"
 	@echo "  install-hooks  Install the pre-commit hook that strips camera frames from notebooks"
 	@echo "  audit    Run the data-audit notebook in place (needs the real cache, else synthetic)"
-	@echo "  lint     ruff check + format check on the audit code and tests"
+	@echo "  lint     ruff check + format check (audit, results, api, notebooks, tests)"
 
 demo:
 	$(PY) scripts/run_demo.py
@@ -62,8 +62,8 @@ install-hooks:
 audit:
 	jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_audit.ipynb
 
-AUDIT_FILES = src/e2egate/audit src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py notebooks/01_data_audit.ipynb tests/conftest.py tests/test_audit_*.py tests/test_disclosure.py tests/test_data_audit_notebook.py scripts/dev/notebook_outputs.py tests/test_notebook_outputs.py
+LINT_FILES = src/e2egate/audit src/e2egate/results src/e2egate/api src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py scripts/dev/notebook_outputs.py notebooks/01_data_audit.ipynb notebooks/02_results_and_decision.ipynb tests
 
 lint:
-	ruff check $(AUDIT_FILES)
-	ruff format --check $(AUDIT_FILES)
+	ruff check $(LINT_FILES)
+	ruff format --check $(LINT_FILES)

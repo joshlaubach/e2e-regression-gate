@@ -1,5 +1,7 @@
 # e2e-regression-gate
 
+[![CI](https://github.com/joshlaubach/e2e-regression-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/joshlaubach/e2e-regression-gate/actions/workflows/ci.yml)
+
 A regression benchmarking harness for end-to-end driving models. This repo is the gate that decides whether a driving model is allowed to ship. It is not a driving model.
 
 ## In plain English
@@ -24,7 +26,7 @@ See [docs/writeup.md](docs/writeup.md) for the full technical writeup (the causa
 
 ```
 uv venv
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev,api]"
 make demo
 make test
 ```
@@ -33,7 +35,7 @@ make test
 
 `make demo` generates a small synthetic driving-scenario cache (no real Waymo data, no registration, no GPU), runs two synthetic model variants through the real RFS scoring code and the real statistical gate, and renders a full regression report to `examples/demo_report/`: verdict banner, per-bucket table, forest plot, score-distribution shift, A/A placebo section, power/MDE caveats. A committed copy of that output is already sitting there if you just want to look without running anything.
 
-`make test` runs the full test suite, 359 tests covering schema and cache validation, the RFS metric cross-checked against Waymo's own implementation, and 12 statistical-calibration test categories: Type-I error including a boundary-null variant, CI coverage, exactness, correction correctness, decision-zone truth tables, covariate-adjustment sanity, A/A placebo behavior, degenerate-input handling, a golden end-to-end regression test, MDE calibration, the reliability-vs-quality decomposition, and the ship-recommendation policy.
+`make test` runs the full test suite, more than 600 tests covering schema and cache validation, the RFS metric cross-checked against Waymo's own implementation, and 12 statistical-calibration test categories: Type-I error including a boundary-null variant, CI coverage, exactness, correction correctness, decision-zone truth tables, covariate-adjustment sanity, A/A placebo behavior, degenerate-input handling, a golden end-to-end regression test, MDE calibration, the reliability-vs-quality decomposition, and the ship-recommendation policy.
 
 ## The real-data path
 
@@ -52,7 +54,7 @@ Everything above runs on synthetic fixtures. To reproduce this project's actual 
 4. `make score` scores every prediction against the real RFS oracle. This is pure Python/numpy with no special environment needed (Section 6.1, D15).
 5. `make gate` and `make report` run the statistical gate and render the full report to `reports/`, which is gitignored since it's real-data output, not committed. They need matplotlib, which is not a core dependency (the Waymo package pins an old matplotlib, so the `data` extra cannot share it): install it with `uv pip install -e ".[report]"` in whichever environment you run them from.
 
-Run for real on all 479 val scenarios, the gate's ship recommendation came back HOLD: not yet cleared to ship. The Overall paired difference is $-0.347$ RFS points (candidate minus champion), with a Bonferroni-adjusted confidence interval of $[-0.609, -0.091]$ (95% simultaneous across all 12 groups) and a sign-flip permutation $p < 10^{-4}$ (Monte Carlo, so not resolvable below about $5 \times 10^{-5}$; a diagnostic, not the verdict rule): a real, statistically significant regression, but one that has not yet been shown to exceed the $0.25$-point margin this project set as tolerable. Splitting by parse outcome changes the story: on the 330 scenarios both models actually answered, the mean difference is $+0.026$ RFS points, a wash. Almost the entire headline regression traces back to the quantized model failing to produce a parseable answer at all, 86 times out of 479, versus 12 times for the champion ($p \approx 5.9 \times 10^{-15}$ against a fair coin). Every individual scenario-type bucket came back INCONCLUSIVE or NO-TEST: the real val split provides 15 to 116 scenarios per bucket, well short of the 456 to 1,307 this model pair's noise level would need to resolve a $0.25$-point regression on its own (figures from the original run; the power formula has since been corrected and they will be recomputed). Because a group smaller than `n_pass_min = 60` can never be certified PASS, three of the four safety-critical buckets (Construction 15, Cut-ins 20, Pedestrians 52) cannot be, so this val split cannot yield a SHIP for any candidate: the HOLD is largely a property of the evaluation design and the data, not specific evidence about quantization. The full case, including the self-critique section, is in [docs/writeup.md](docs/writeup.md).
+Run on all 479 val scenarios, the gate's ship recommendation is HOLD: not yet cleared to ship. The Overall paired difference is $-0.307$ RFS points (candidate minus champion), with a Bonferroni-adjusted confidence interval of $[-0.564, -0.052]$ (95% simultaneous across all 12 groups): a statistically significant regression that has not been shown to exceed the $0.25$-point margin set as tolerable. Most of it is reliability: the quantized model fails to produce a readable answer on 89 scenarios the champion answers, against 18 the other way ($p \approx 1.8 \times 10^{-12}$), and on the 318 scenarios both answered the difference is $+0.023$ (95% interval about $[-0.17, +0.21]$; a description of that subset, not a causal estimate). Every scenario-type bucket is INCONCLUSIVE or NO-TEST: the split provides 15 to 116 scenarios per bucket, short of the roughly 275 to 1,608 needed to resolve a $0.25$-point regression at this model pair's noise level. Because a group under `n_pass_min = 60` can never be certified PASS, three of the four safety-critical buckets (Construction 15, Cut-ins 20, Pedestrians 52) cannot be, so this split cannot yield a SHIP for any candidate. The saved run is [notebooks/02_results_and_decision.ipynb](notebooks/02_results_and_decision.ipynb); the full case, including its limitations and an earlier run that gave different figures, is in [docs/writeup.md](docs/writeup.md).
 
 ## Repo layout
 
@@ -61,11 +63,22 @@ Run for real on all 479 val scenarios, the gate's ship recommendation came back 
 - `src/e2egate/eval/`: the RFS metric, a vendored copy of Waymo's own scorer plus a second implementation written from PLAN.md's formulas and cross-checked against it, and the scored-results schema.
 - `src/e2egate/gate/`: the statistical machinery, percentile bootstrap, exact/Monte Carlo sign-flip permutation tests, Bonferroni correction, power/MDE honesty, regression adjustment, the reliability-vs-quality decomposition, and the SHIP/NO-SHIP/HOLD decision policy.
 - `src/e2egate/report/`: renders the per-group verdict table, forest plot, and score-distribution plots into a markdown and a self-contained HTML report.
+- `src/e2egate/results/`: loading, analysis, figures and the computed decision behind `notebooks/02_results_and_decision.ipynb`.
+- `src/e2egate/api/`: a small FastAPI service over the gate (see below).
 - `src/e2egate/audit/`: the data audit behind `notebooks/01_data_audit.ipynb`, one module per purpose: `config` (typed `configs/audit.yaml`), `loading` (cache or synthetic stand-in, per-scenario arrays), `kinematics` (speed/acceleration/jerk, manoeuvres), `integrity` (checks), `labels` (rater agreement), `images` (camera statistics), `tagging` (proxy tags and cross-tabs), `mining` (PCA, outliers), `resampling` (ICC, bootstrap over sequences), `plots`, and `display` (notebook report and the findings document). Small-cell suppression lives in `src/e2egate/data/disclosure.py`.
 - `notebooks/`: two notebooks, read in order. `01_data_audit.ipynb` is the first-look data audit of the real cache (integrity, camera and label statistics, motion, conditions, leakage), with small-cell suppression on every table; its findings are summarised in `docs/data_audit_findings.md`. `02_results_and_decision.ipynb` explains how the ship decision is made (paired design, per-group verdicts, reliability versus quality, with a labelled synthetic illustration of every verdict), looks at the real 479-scenario cache and at how the four models score on it, and ends with a "Decision" section whose recommendation and reasons are computed by the gate code (the same call as `scripts/run_gate.py`); it falls back to labelled synthetic data when no cache is present, and its key aggregate figures are saved to `docs/figures/`. Additive to the CLI path, not a replacement for it.
-- `configs/`: `gate.yaml` (statistical gate) and `audit.yaml` (every threshold, seed and path the data audit uses).
+- `configs/`: `gate.yaml` (statistical gate), `audit.yaml` and `results.yaml` (thresholds, seeds and paths for the two notebooks), and `models/` (one file per model variant).
 - `docs/data_card.md`, `docs/writeup.md`: what's in the eval cache, and the full technical writeup with the self-critique section.
 - `examples/demo_report/`: a committed sample report built entirely from synthetic fixtures.
+
+## Running the API
+
+```
+uv pip install -e ".[api]"
+uvicorn e2egate.api.app:create_app --factory --port 8000
+```
+
+`GET /power` answers sample-size questions and `POST /gate` runs the gate on rows you send; the service holds no dataset content. It has no authentication or rate limiting, so put those in front of it before exposing it. Details: [src/e2egate/api/README.md](src/e2egate/api/README.md).
 
 ## Running the data audit
 

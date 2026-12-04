@@ -30,9 +30,7 @@ class _FakePredictor:
                 inference_ms=1.0,
                 raw_text="malformed",
             )
-        waypoints = tuple(
-            Waypoint(t_offset_s=t, x=0.0, y=0.0, z=0.0) for t in schema.FUTURE_OFFSETS
-        )
+        waypoints = tuple(Waypoint(t_offset_s=t, x=0.0, y=0.0, z=0.0) for t in schema.FUTURE_OFFSETS)
         return schema.PredictionRow(
             scenario_id=record.scenario_id,
             model_id=self.model_id,
@@ -66,9 +64,7 @@ def test_run_predictor_on_cache_respects_scenario_ids_subset(tmp_path):
     subset = list(df_idx["scenario_id"].iloc[:3])
 
     predictor = _FakePredictor()
-    out_path = runner.run_predictor_on_cache(
-        predictor, cache_root, out_root, scenario_ids=subset
-    )
+    out_path = runner.run_predictor_on_cache(predictor, cache_root, out_root, scenario_ids=subset)
     df = schema.read_predictions(out_path)
     assert set(df["scenario_id"]) == set(subset)
     assert len(df) == 3

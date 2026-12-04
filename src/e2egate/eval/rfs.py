@@ -11,11 +11,12 @@ project never exercises: it uses however many rater trajectories are
 given rather than padding or truncating to exactly three, it raises on
 a too-short trajectory rather than duplicating the last waypoint to
 pad it, and it scores one predicted trajectory at probability 1.0
-rather than a probability-weighted set of candidates. The data card
-confirms real WOD-E2E val scenarios always supply exactly three raters,
-twenty waypoints, and one prediction per model, so these are deliberate
-scope restrictions matched to what this project actually scores, not
-missed behavior.
+rather than a probability-weighted set of candidates. Real WOD-E2E val
+scenarios do not all satisfy the length restriction: some rater paths stop
+early (docs/data_audit_findings.md, section 6), and this module raises on
+those. Project scores come from the vendored oracle (eval/rfs_official.py),
+which pads them by repeating the last waypoint; this module is only the
+cross-check.
 
 Deliberately scenario-at-a-time (loops, not batched numpy) for
 readability and independence of implementation style; correctness, not

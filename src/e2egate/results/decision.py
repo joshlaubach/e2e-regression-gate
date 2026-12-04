@@ -58,11 +58,11 @@ def _group_reason(row: pd.Series, gate_cfg: GateConfig) -> str:
 def _reliability_reason(
     champion: pd.DataFrame, candidate: pd.DataFrame, transition: decisions.FailureTransition
 ) -> str:
-    champ_rate = champion["failure_flag"].astype(bool).mean()
-    cand_rate = candidate["failure_flag"].astype(bool).mean()
+    champ_share = disclosure.mask_share_text(champion["failure_flag"].astype(bool).to_numpy())
+    cand_share = disclosure.mask_share_text(candidate["failure_flag"].astype(bool).to_numpy())
     overall, both = transition.overall_mean_d, transition.mean_d_both_parsed
     split = (
-        f"The candidate failed to parse on {cand_rate:.1%} of scenarios against {champ_rate:.1%} for the champion "
+        f"The candidate failed to parse on {cand_share} of scenarios against {champ_share} for the champion "
         f"(only the candidate failed on {disclosure.count_text(transition.treatment_only_failed)}, only the champion "
         f"on {disclosure.count_text(transition.control_only_failed)}; exact sign test p = {transition.binom_p:.2g}). "
         f"The paired difference is {overall:+.3f} RFS overall and {both:+.3f} on the "

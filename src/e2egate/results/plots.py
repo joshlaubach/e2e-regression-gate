@@ -24,9 +24,18 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.figure import Figure
 
+from e2egate.data import disclosure
 from e2egate.gate.decisions import FailureTransition
 from e2egate.report import plots as report_plots
-from e2egate.results.analysis import RFS_FLOOR, STATUS_NAMES, Example, PairedSummary
+from e2egate.results.analysis import (
+    RFS_FLOOR,
+    STATUS_NAMES,
+    Example,
+    PairedSummary,
+    pool_small_failures,
+    shown_failure_pct,
+    shown_routing,
+)
 from e2egate.results.config import ResultsConfig
 
 TagFn = Callable[[str], str]
@@ -161,8 +170,10 @@ def bucket_sizes_plot(
 
 
 def routing_heatmap(counts: pd.DataFrame, pct: pd.DataFrame, cfg: ResultsConfig, tag: TagFn) -> Figure:
-    """Routing-command mix per bucket (rows sum to 100%)."""
-    shown = pct.copy()
+    """Routing-command mix per bucket (rows sum to 100%); small cells get no value or colour."""
+    visible, labels = shown_routing(counts)
+    shown = visible.loc[pct.index, pct.columns]
+    labels = labels.loc[pct.index, pct.columns]
     shown.index = [f"{b} (n={int(counts.loc[b].sum())})" for b in pct.index]
     cmap = mpl.colors.LinearSegmentedColormap.from_list("seq_blue", list(cfg.palette.seq_blue))
     fig, ax = plt.subplots(figsize=(8.6, 4.6))
@@ -179,10 +190,17 @@ def routing_heatmap(counts: pd.DataFrame, pct: pd.DataFrame, cfg: ResultsConfig,
         ax=ax,
         annot_kws=dict(fontsize=9),
     )
+    for row, col in zip(*np.nonzero(labels.to_numpy() != ""), strict=True):
+        ax.text(col + 0.5, row + 0.5, labels.iloc[row, col], ha="center", va="center", fontsize=9)
     ax.set_xlabel("routing command given to the driver")
     ax.set_ylabel("")
     ax.grid(False)
-    headline(ax, tag, "Routing command mix by bucket", "row = bucket; each row sums to 100%")
+    headline(
+        ax,
+        tag,
+        "Routing command mix by bucket",
+        "row = bucket; blank-coloured cells are hidden (small counts, or needed to protect one)",
+    )
     return fig
 
 
@@ -425,12 +443,21 @@ def score_by_speed_plot(labels: Sequence[str], table: pd.DataFrame, cfg: Results
 def failures_by_bucket_plot(fail_pct: pd.DataFrame, sizes: pd.Series, cfg: ResultsConfig, tag: TagFn) -> Figure:
     """Parse-failure percentage per bucket, champion to candidate (``analysis.failure_rate_by_bucket``)."""
     c = _colors(cfg)
-    champ, cand = fail_pct["failure_flag_champion"], fail_pct["failure_flag_candidate"]
+    fail_pct, sizes = pool_small_failures(fail_pct, sizes)
+    visible, labels = shown_failure_pct(fail_pct, sizes)
+    champ, cand = visible["failure_flag_champion"], visible["failure_flag_candidate"]
     fig, ax = plt.subplots(figsize=(8.8, 4.8))
     ypos = np.arange(len(fail_pct))
     ax.hlines(ypos, champ, cand, color=c.axis, lw=2)
-    ax.scatter(champ, ypos, color=c.blue, s=48, zorder=3, label=cfg.roles["champion"].label)
-    ax.scatter(cand, ypos, color=c.orange, s=48, zorder=3, label=cfg.roles["candidate"].label)
+    for values, color, role in ((champ, c.blue, "champion"), (cand, c.orange, "candidate")):
+        known = values.notna().to_numpy()
+        ax.scatter(values[known], ypos[known], color=color, s=48, zorder=3, label=cfg.roles[role].label)
+    for y, row in enumerate(labels.itertuples(index=False)):
+        notes = [f"{name} {text}" for name, text in zip(("champion", "candidate"), row, strict=True) if text]
+        if notes:
+            ax.text(
+                1.01, y, ", ".join(notes), transform=ax.get_yaxis_transform(), va="center", fontsize=8, color=c.ink2
+            )
     ax.set_yticks(ypos)
     ax.set_yticklabels([f"{b} (n={sizes[b]})" for b in fail_pct.index])
     ax.invert_yaxis()
@@ -444,11 +471,17 @@ def failures_by_bucket_plot(fail_pct: pd.DataFrame, sizes: pd.Series, cfg: Resul
 def _status_panel(ax, ft: FailureTransition, cfg: ResultsConfig, tag: TagFn) -> None:
     c = _colors(cfg)
     vals = [ft.both_parsed, ft.treatment_only_failed, ft.control_only_failed, ft.both_failed]
-    bars = ax.barh(list(STATUS_NAMES[::-1]), vals[::-1], color=[c.status[n] for n in STATUS_NAMES[::-1]], height=0.6)
+    row = pd.DataFrame([vals], columns=list(STATUS_NAMES))
+    row["Total"] = sum(vals)  # one row, so a Total column only: a Total row would repeat it
+    safe = disclosure.suppress_counts(row).iloc[0][list(STATUS_NAMES)]
+    hidden = safe.isin([disclosure.HIDDEN, disclosure.WITHHELD]).to_numpy()
+    widths = [0 if h else v for v, h in zip(vals, hidden, strict=True)]
+    texts = [str(s) if h else str(v) for v, s, h in zip(vals, safe, hidden, strict=True)]
+    bars = ax.barh(list(STATUS_NAMES[::-1]), widths[::-1], color=[c.status[n] for n in STATUS_NAMES[::-1]], height=0.6)
     bars[0].set_hatch("//")
     bars[0].set_edgecolor("white")
-    for y, v in enumerate(vals[::-1]):
-        ax.text(v + max(vals) * 0.01, y, str(v), va="center", fontsize=9, color=c.ink2)
+    for y, (width, text) in enumerate(zip(widths[::-1], texts[::-1], strict=True)):
+        ax.text(width + max(vals) * 0.01, y, text, va="center", fontsize=9, color=c.ink2)
     ax.grid(axis="y", visible=False)
     ax.set_xlabel("scenarios")
     headline(

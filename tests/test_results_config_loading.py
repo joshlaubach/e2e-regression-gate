@@ -318,3 +318,12 @@ def test_synthetic_models_must_cover_champion_and_candidate(tmp_path):
     path = _config_with(tmp_path, lambda raw: raw["synthetic_models"].pop("candidate"))
     with pytest.raises(ValueError, match="candidate"):
         load_results_config(path)
+
+
+@pytest.mark.parametrize("bad", ["Foreign Object Debris", ["Foreign Objects"]])
+def test_worse_clusters_must_be_a_list_of_known_buckets(tmp_path, bad):
+    def mutate(raw):
+        raw["synthetic_models"]["candidate"]["worse_clusters"] = bad
+
+    with pytest.raises(ValueError, match="worse_clusters"):
+        load_results_config(_config_with(tmp_path, mutate))

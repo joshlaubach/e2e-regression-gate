@@ -517,17 +517,30 @@ no CRITICAL/HIGH review findings open.
 
 | Step | State | Branch / PR | Notes |
 |---|---|---|---|
-| 0 | done | PR #4, merged as 7809906 | reviews: no leak, no CRITICAL; findings moved to Step 0b |
-| 0b | blocked on 2 | | review fixes; must merge before 6 |
-| 1 | running | `step-1-lint-cleanup` | worktree `e2e-wt/step-1` |
-| 2 | running | `step-2-glossary-findings` | worktree `e2e-wt/step-2` |
-| 3a.1 | running | `step-3a1-results-config-loading` | worktree `e2e-wt/step-3a1` |
-| 3a.2 | blocked on 3a.1 | | |
-| 3b | blocked on 3a.2 | | |
-| 4 | running | `step-4-fastapi` | worktree `e2e-wt/step-4` |
-| 5 | running | `step-5-ci` | worktree `e2e-wt/step-5` |
-| 6 | blocked on 0b | | |
-| 7 | blocked on all | | |
+| 0 | done | PR #4 | reviews: no leak, no CRITICAL; findings moved to Step 0b |
+| 0b | done | PR #12 | |
+| 0c, 0d | done | PRs #14, #15 | inserted: further small-cell fixes |
+| 1 | done | PR #7 | |
+| 2 | done | PR #6 | |
+| 3a.1 | done | PR #9 | |
+| 3a.2 | done | PR #11 | |
+| 3b | done | PR #13 | |
+| 4 | done | PR #10 | |
+| 5 | done | PR #5 | |
+| 6 | done | PR #16 | real-data outputs identical |
+| 7 | in review | `step-7-integration` | see the Review log |
+
+### Deferred from the Step 7 reviews
+
+- Provenance: pin the model revision and library versions, write a run manifest, and fail on mismatch.
+- Parse failures: classify the unreadable outputs and test one fix through the gate.
+- Latency and memory comparison of bf16 and int4.
+- Statistics: justify or change the multiplicity rule for PASS; resample the empirical differences in the
+  false-PASS simulation; shard-level resampling; mask early-stopping rater paths in the geometry features.
+- Low severity: `/power` with power below alpha/2; mixed model ids in `/gate`; unrecognised API environment
+  values; unranked top rater in `labels`; box whiskers for buckets under 20; unpinned CI actions; gate config
+  range checks.
+- Public git history still holds the earlier routing and parse-failure figures (repository owner's decision).
 
 ## Plan mutation protocol
 
@@ -559,3 +572,8 @@ no CRITICAL/HIGH review findings open.
   note: the Agent tool's built-in worktree isolation refused to start (it compared the
   lowercase `c:\` session path with git's `C:/` path); worktrees are created by the lead
   under `../e2e-wt/<step>` and agents are told to work only there.
+- 2026-12-04 Step 7: CI runs the API tests and lints results, api, notebooks and tests. Combined
+  code, security and ML engineering reviews: fixed the small-count leaks in two results figures,
+  non-finite scores softening a verdict, the partial-staging hole in the pre-commit hook, a config
+  validation gap, several captions, and documents that still quoted the July run. Remaining items are
+  listed under Status.
