@@ -62,7 +62,7 @@ install-hooks:
 audit:
 	jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_audit.ipynb
 
-LINT_FILES = src/e2egate/audit src/e2egate/results src/e2egate/api src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py scripts/classify_failures.py scripts/dev/notebook_outputs.py notebooks/01_data_audit.ipynb notebooks/02_results_and_decision.ipynb tests
+LINT_FILES = src/e2egate/audit src/e2egate/results src/e2egate/api src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py scripts/classify_failures.py scripts/run_keep_first_five.py scripts/dev/notebook_outputs.py notebooks/01_data_audit.ipynb notebooks/02_results_and_decision.ipynb tests
 
 lint:
 	ruff check $(LINT_FILES)

@@ -125,8 +125,9 @@ def alignment_table(frame: pd.DataFrame, shown: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index")
 
 
-def _markdown(table: pd.DataFrame) -> str:
-    header = ["answer", *map(str, table.columns)]
+def markdown_table(table: pd.DataFrame, label: str = "answer") -> str:
+    """``table`` as a Markdown table whose first column, the index, is headed ``label``."""
+    header = [label, *map(str, table.columns)]
     lines = [header, ["---"] * len(header)]
     lines += [[str(label), *map(str, row)] for label, row in zip(table.index, table.to_numpy(), strict=True)]
     return "\n".join("| " + " | ".join(cells) + " |" for cells in lines)
@@ -140,11 +141,11 @@ def _model_section(role: str, frame: pd.DataFrame) -> list[str]:
         f"## {role.capitalize()}",
         f"Model config hash {hashes}.",
         f"### Answer shape{limit}",
-        _markdown(shape_table(frame)),
+        markdown_table(shape_table(frame)),
         "### Answers by ego speed",
-        _markdown(shown),
+        markdown_table(shown),
         f"### Distance predicted, scenarios {MOVING}",
-        _markdown(alignment_table(frame, shown)),
+        markdown_table(alignment_table(frame, shown)),
     ]
 
 
