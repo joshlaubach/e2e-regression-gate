@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
 from e2egate.audit import display, images, mining, plots
 from e2egate.data import disclosure
@@ -19,13 +20,26 @@ def _close_figures():
     plt.close("all")
 
 
-def _titles() -> list[str]:
+def _titles(*figs: Figure) -> list[str]:
     out = []
-    for fig in map(plt.figure, plt.get_fignums()):
+    for fig in figs:
         if fig._suptitle is not None:
             out.append(fig._suptitle.get_text())
         out += [t for ax in fig.axes for loc in ("left", "center", "right") if (t := ax.get_title(loc=loc))]
     return out
+
+
+@pytest.fixture
+def no_show(monkeypatch):
+    """Fail if a plot function shows or closes a figure; both belong to the caller."""
+
+    def _forbidden(*args, **kwargs):
+        raise AssertionError("plot functions must neither show nor close figures")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(plt, "show", _forbidden)
+        patch.setattr(plt, "close", _forbidden)
+        yield
 
 
 def test_style_is_applied(audit_cfg):
@@ -36,50 +50,51 @@ def test_style_is_applied(audit_cfg):
 
 def test_histogram_row_drops_nan_and_tags_every_title(audit_cfg):
     values = np.array([1.0, 2.0, np.nan, 3.0])
-    plots.histogram_row([(values, "a", "x"), (values, "b", "x")], 5, SYN, audit_cfg.plots, log_y=True)
-    assert _titles() == ["[SYNTHETIC] a", "[SYNTHETIC] b"]
-    assert plt.gcf().axes[0].get_yscale() == "log"
+    fig = plots.histogram_row([(values, "a", "x"), (values, "b", "x")], 5, SYN, audit_cfg.plots, log_y=True)
+    assert _titles(fig) == ["[SYNTHETIC] a", "[SYNTHETIC] b"]
+    assert fig.axes[0].get_yscale() == "log"
+    plt.close(fig)
 
 
-def test_birds_eye_draws_every_scenario_and_the_examples(audit_arrays, audit_cfg):
+def test_birds_eye_draws_every_scenario_and_the_examples(audit_arrays, audit_cfg, no_show):
     picks = [("random", i) for i in range(4)]
-    plots.birds_eye(audit_arrays, picks, 4, SYN, audit_cfg.plots)
-    left, right = plt.gcf().axes
+    fig = plots.birds_eye(audit_arrays, picks, 4, SYN, audit_cfg.plots)
+    left, right = fig.axes
     assert len(left.lines) == audit_arrays.n
     assert [t.get_text() for t in right.texts] == list("ABCD")
-    assert len(_titles()) == 2 and all(t.startswith("[SYNTHETIC]") for t in _titles())
+    assert len(_titles(fig)) == 2 and all(t.startswith("[SYNTHETIC]") for t in _titles(fig))
 
 
-def test_brightness_and_interval_and_pca_figures_are_tagged(audit_arrays, audit_cfg, audit_session):
+def test_brightness_and_interval_and_pca_figures_are_tagged(audit_cfg, audit_session, no_show):
     brightness = pd.DataFrame({"FRONT": [10.0, 200.0], "REAR": [50.0, 60.0]})
-    plots.brightness_by_camera(brightness, "FRONT", SYN, audit_cfg.plots)
-    plots.interval_plot(
+    brightness_fig = plots.brightness_by_camera(brightness, "FRONT", SYN, audit_cfg.plots)
+    interval_fig = plots.interval_plot(
         pd.DataFrame({"mean speed (m/s)": [4.0], "ci_low": [3.0], "ci_high": [5.0]}, index=["Cyclists"]),
         SYN,
         audit_cfg.plots,
     )
     space = mining.build_feature_space(np.random.default_rng(0).normal(size=(40, 9)), audit_cfg.mining)
-    plots.pca_scatter(space, audit_session.index["cluster"], SYN, audit_cfg.plots)
-    assert _titles() and all(t.startswith("[SYNTHETIC]") for t in _titles())
+    pca_fig = plots.pca_scatter(space, audit_session.index["cluster"], SYN, audit_cfg.plots)
+    for fig in (brightness_fig, interval_fig, pca_fig):
+        assert _titles(fig) and all(t.startswith("[SYNTHETIC]") for t in _titles(fig))
 
 
 def test_pca_scatter_marks_no_outliers(audit_cfg, audit_session):
     space = mining.build_feature_space(np.random.default_rng(0).normal(size=(40, 9)), audit_cfg.mining)
-    plots.pca_scatter(space, audit_session.index["cluster"], SYN, audit_cfg.plots)
-    labels = plt.gcf().axes[0].get_legend_handles_labels()[1]
+    fig = plots.pca_scatter(space, audit_session.index["cluster"], SYN, audit_cfg.plots)
+    labels = fig.axes[0].get_legend_handles_labels()[1]
     assert not any("outlier" in label for label in labels)
 
 
-def test_frame_plots_draw_images_and_tag_the_figure(audit_session, audit_cfg):
+def test_frame_plots_draw_images_and_tag_the_figure(audit_session, audit_cfg, no_show):
     ids = list(audit_session.index["scenario_id"])
     speed0 = np.arange(len(ids), dtype=float)
     picks = [(f"p{i}", i) for i in range(8)]
-    plots.frame_grid(picks, "FRONT", audit_session.cache_root, ids, audit_session.index["cluster"], speed0, SYN)
-    assert len(plt.gcf().axes[0].images) == 1
-    assert _titles()[0] == "[SYNTHETIC] 4.1 FRONT camera, 4 random and 4 extreme scenarios"
-    plt.close("all")
-    plots.surround_view(0, audit_cfg.cameras, audit_session.cache_root, ids, SYN)
-    assert sum(len(ax.images) for ax in plt.gcf().axes) == 8
+    grid = plots.frame_grid(picks, "FRONT", audit_session.cache_root, ids, audit_session.index["cluster"], speed0, SYN)
+    assert len(grid.axes[0].images) == 1
+    assert _titles(grid)[0] == "[SYNTHETIC] 4.1 FRONT camera, 4 random and 4 extreme scenarios"
+    surround = plots.surround_view(0, audit_cfg.cameras, audit_session.cache_root, ids, SYN)
+    assert sum(len(ax.images) for ax in surround.axes) == 8
     assert images.frame_path(audit_session.cache_root, ids[0], "FRONT").exists()
 
 
