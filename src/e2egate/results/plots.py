@@ -32,6 +32,7 @@ from e2egate.results.analysis import (
     STATUS_NAMES,
     Example,
     PairedSummary,
+    pool_small_failures,
     shown_failure_pct,
     shown_routing,
 )
@@ -442,6 +443,7 @@ def score_by_speed_plot(labels: Sequence[str], table: pd.DataFrame, cfg: Results
 def failures_by_bucket_plot(fail_pct: pd.DataFrame, sizes: pd.Series, cfg: ResultsConfig, tag: TagFn) -> Figure:
     """Parse-failure percentage per bucket, champion to candidate (``analysis.failure_rate_by_bucket``)."""
     c = _colors(cfg)
+    fail_pct, sizes = pool_small_failures(fail_pct, sizes)
     visible, labels = shown_failure_pct(fail_pct, sizes)
     champ, cand = visible["failure_flag_champion"], visible["failure_flag_candidate"]
     fig, ax = plt.subplots(figsize=(8.8, 4.8))

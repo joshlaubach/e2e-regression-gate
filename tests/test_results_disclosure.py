@@ -82,12 +82,16 @@ def test_failures_plot_draws_no_point_for_a_hidden_count(cfg):
     fail_pct = FAILED.div(SIZES, axis=0) * 100
     shown, _ = analysis.shown_failure_pct(fail_pct, SIZES)
 
-    fig = plots.failures_by_bucket_plot(fail_pct, SIZES, cfg, str)
+    # one bucket only, so there is nothing to pool it with
+    fail_pct, sizes = fail_pct.loc[["Special Vehicles"]], SIZES.loc[["Special Vehicles"]]
+    shown, _ = analysis.shown_failure_pct(fail_pct, sizes)
+
+    fig = plots.failures_by_bucket_plot(fail_pct, sizes, cfg, str)
 
     champion, candidate = (c.get_offsets() for c in fig.axes[0].collections[1:3])
     for points, column in ((champion, "failure_flag_champion"), (candidate, "failure_flag_candidate")):
         assert len(points) == shown[column].notna().sum()
-    assert any(disclosure.HIDDEN in t.get_text() for t in fig.axes[0].texts)
+    assert any(disclosure.WITHHELD in t.get_text() for t in fig.axes[0].texts)  # one row: fail closed
 
 
 def _transition(control_only: int) -> FailureTransition:
@@ -133,3 +137,23 @@ def test_a_table_too_small_to_protect_is_withheld_entirely():
 
     assert pct.isna().to_numpy().all()
     assert (labels == disclosure.WITHHELD).to_numpy().all()
+
+
+def test_buckets_with_a_small_failure_count_are_pooled_into_one_row():
+    pct, sizes = analysis.pool_small_failures(FAILED.div(SIZES, axis=0) * 100, SIZES)
+
+    pooled = "3 smaller buckets, pooled"
+    assert list(pct.index) == ["Intersection", pooled]
+    assert sizes[pooled] == 25 + 22 + 15
+    assert pct.loc[pooled, "failure_flag_champion"] == pytest.approx(7 / 62 * 100)
+    shown, _ = analysis.shown_failure_pct(pct, sizes)
+    assert shown.notna().to_numpy().all()
+
+
+def test_nothing_is_pooled_when_no_count_is_small():
+    big = pd.DataFrame({"failure_flag_champion": [20, 30], "failure_flag_candidate": [40, 50]}, index=["a", "b"])
+    sizes = pd.Series({"a": 100, "b": 100})
+
+    pct, out_sizes = analysis.pool_small_failures(big.div(sizes, axis=0) * 100, sizes)
+
+    assert list(pct.index) == ["a", "b"] and list(out_sizes) == [100, 100]

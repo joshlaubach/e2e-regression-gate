@@ -150,6 +150,23 @@ def shown_failure_pct(fail_pct: pd.DataFrame, sizes: pd.Series) -> tuple[pd.Data
     return pct, labels
 
 
+def pool_small_failures(fail_pct: pd.DataFrame, sizes: pd.Series) -> tuple[pd.DataFrame, pd.Series]:
+    """Merge every bucket with a failure count of 1 to 4 (either model) into one row.
+
+    Hiding those cells one by one forces most of the column to be withheld too; a
+    pooled row keeps the chart readable. Needs at least two such buckets.
+    """
+    n = sizes.loc[fail_pct.index]
+    failed = fail_pct.mul(n, axis=0).div(100).round().astype(int)
+    small = ((failed > 0) & (failed < disclosure.MIN_COUNT)).any(axis=1)
+    if small.sum() < 2:
+        return fail_pct, n
+    label = f"{int(small.sum())} smaller buckets, pooled"
+    total = int(n[small].sum())
+    pooled = (failed[small].sum() / total * 100).to_frame(label).T
+    return pd.concat([fail_pct[~small], pooled]), pd.concat([n[~small], pd.Series({label: total})])
+
+
 def _xy(waypoints: Sequence[Mapping[str, float]]) -> np.ndarray:
     return np.array([[w["x"], w["y"]] for w in waypoints], dtype=float)
 
