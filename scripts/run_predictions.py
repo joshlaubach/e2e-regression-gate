@@ -30,6 +30,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from e2egate import provenance  # noqa: E402
 from e2egate.data import cache as cache_mod  # noqa: E402
 from e2egate.models import kinematic, runner, schema  # noqa: E402
 
@@ -47,12 +48,19 @@ def _resolve_scenario_ids(cache_dir: Path, limit: int | None) -> list[str]:
     return scenario_ids
 
 
+def _record(path: Path, cache_dir: Path, settings: dict) -> None:
+    inputs = {"cache_index": cache_mod.index_path(cache_dir)}
+    provenance.write_record(path, step="predict", inputs=inputs, settings=settings)
+
+
 def _run_kinematic(cache_dir: Path, out_dir: Path, limit: int | None) -> Path:
     scenario_ids = _resolve_scenario_ids(cache_dir, limit)
     predictor = kinematic.KinematicPredictor()
-    return runner.run_predictor_on_cache(
+    path = runner.run_predictor_on_cache(
         predictor, cache_dir, out_dir, scenario_ids=scenario_ids
     )
+    _record(path, cache_dir, {"model_id": predictor.model_id, "limit": limit})
+    return path
 
 
 def _run_qwen(
@@ -76,9 +84,17 @@ def _run_qwen(
         )
 
     predictor = qz.QwenZeroShotRunner(config)
-    return runner.run_predictor_on_cache(
+    path = runner.run_predictor_on_cache(
         predictor, cache_dir, out_dir, scenario_ids=scenario_ids, progress=_progress
     )
+    settings = {
+        **config.config_dict(),
+        "model_config_hash": predictor.model_config_hash,
+        "hf_revision": config.hf_revision,
+        "limit": limit,
+    }
+    _record(path, cache_dir, settings)
+    return path
 
 
 def main() -> None:

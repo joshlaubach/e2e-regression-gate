@@ -46,6 +46,8 @@ from e2egate.data.cache import ScenarioRecord, Waypoint
 from e2egate.models import schema
 
 HF_MODEL_ID = "Qwen/Qwen2.5-VL-3B-Instruct"
+# The weights and processor behind the published results (the 1 December 2026 run).
+HF_REVISION = "66285546d2b821cf421d4f5eb2576359d3770cd3"
 
 # Matches Poutine's own front-3 camera order (PLAN.md Section 1); the
 # other 5 cached cameras (REAR*, SIDE*) are ignored (Section 4 note).
@@ -196,6 +198,9 @@ class QwenRunConfig:
     seed: int
     quantization: Optional[str] = None  # None (bf16) or "nf4"
     hf_model_id: str = HF_MODEL_ID
+    # Not part of config_dict, so the published config hashes stay valid; run
+    # records (e2egate.provenance) carry it.
+    hf_revision: str = HF_REVISION
     compute_dtype: str = "bfloat16"
     max_new_tokens: int = MAX_NEW_TOKENS
 
@@ -281,9 +286,9 @@ class QwenZeroShotRunner:
             )
 
         self.model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-            config.hf_model_id, device_map="cuda:0", **load_kwargs
+            config.hf_model_id, revision=config.hf_revision, device_map="cuda:0", **load_kwargs
         )
-        self.processor = AutoProcessor.from_pretrained(config.hf_model_id)
+        self.processor = AutoProcessor.from_pretrained(config.hf_model_id, revision=config.hf_revision)
 
     @property
     def model_id(self) -> str:
