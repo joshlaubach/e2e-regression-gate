@@ -1,7 +1,8 @@
 """Figures for the data audit.
 
 Every title goes through ``tag`` so a synthetic run is labelled on every figure.
-Frame-drawing functions (``frame_grid``, ``surround_view``) show camera images and
+Every function returns its ``Figure`` without showing or closing it: the caller
+decides (the notebook calls ``plt.show()``). Frame-drawing functions (``frame_grid``, ``surround_view``) show camera images and
 must only be called from notebook cells tagged ``frames`` (their outputs are
 stripped before commit; see scripts/strip_frame_outputs.py).
 
@@ -18,6 +19,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 from PIL import Image
 
 from e2egate.audit import images
@@ -58,7 +60,7 @@ def frame_grid(
     clusters: pd.Series,
     speed0_mps: np.ndarray,
     tag: TagFn,
-) -> None:
+) -> Figure:
     """LOCAL ONLY: one camera's frame for each picked scenario (2 x 4 grid)."""
     fig, axes = plt.subplots(2, 4, figsize=FRAME_GRID_SIZE)
     for ax, (why, i) in zip(axes.ravel(), picks, strict=True):  # one pick per panel
@@ -68,10 +70,10 @@ def frame_grid(
         ax.axis("off")
     fig.suptitle(tag(f"4.1 {camera} camera, 4 random and 4 extreme scenarios"), x=0.01, ha="left", fontweight="bold")
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
-def surround_view(position: int, cameras: Sequence[str], cache_root: Path, ids: list[str], tag: TagFn) -> None:
+def surround_view(position: int, cameras: Sequence[str], cache_root: Path, ids: list[str], tag: TagFn) -> Figure:
     """LOCAL ONLY: all cameras of one scenario (2 x 4 grid)."""
     fig, axes = plt.subplots(2, 4, figsize=FRAME_GRID_SIZE)
     for ax, camera in zip(axes.ravel(), cameras, strict=True):  # one camera per panel
@@ -81,10 +83,10 @@ def surround_view(position: int, cameras: Sequence[str], cache_root: Path, ids: 
         ax.axis("off")
     fig.suptitle(tag("4.1 all cameras, one random scenario"), x=0.01, ha="left", fontweight="bold")
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
-def birds_eye(arrays: ScenarioArrays, picks: Sequence[Pick], n_examples: int, tag: TagFn, cfg: PlotsConfig) -> None:
+def birds_eye(arrays: ScenarioArrays, picks: Sequence[Pick], n_examples: int, tag: TagFn, cfg: PlotsConfig) -> Figure:
     """Left: the logged future of every scenario. Right: anonymous examples A, B, ..."""
     ego, gt, rat = arrays.ego, arrays.gt, arrays.rat
     fig, (all_ax, example_ax) = plt.subplots(1, 2, figsize=(13, 5.2))
@@ -103,10 +105,10 @@ def birds_eye(arrays: ScenarioArrays, picks: Sequence[Pick], n_examples: int, ta
     example_ax.set_ylabel("x forward (m)")
     example_ax.set_title(tag("Examples A-D: history gray, future blue, raters orange"))
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
-def brightness_by_camera(brightness: pd.DataFrame, front_camera: str, tag: TagFn, cfg: PlotsConfig) -> None:
+def brightness_by_camera(brightness: pd.DataFrame, front_camera: str, tag: TagFn, cfg: PlotsConfig) -> Figure:
     """Box plot of mean brightness per camera, and a histogram for the front camera."""
     fig, (box_ax, hist_ax) = plt.subplots(1, 2, figsize=(13, 4.2))
     box_ax.boxplot(
@@ -120,12 +122,12 @@ def brightness_by_camera(brightness: pd.DataFrame, front_camera: str, tag: TagFn
     hist_ax.set_ylabel("scenarios")
     hist_ax.set_title(tag(f"{front_camera} brightness: is there a night mode?"))
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
 def histogram_row(
     panels: Sequence[tuple[np.ndarray, str, str]], bins: int, tag: TagFn, cfg: PlotsConfig, log_y: bool = False
-) -> None:
+) -> Figure:
     """One row of histograms; each panel is (values, title, x label). NaN values are dropped."""
     fig, axes = plt.subplots(1, len(panels), figsize=(16, 3.6))
     for ax, (values, title, xlabel) in zip(axes, panels, strict=True):
@@ -135,10 +137,10 @@ def histogram_row(
         if log_y:
             ax.set_yscale("log")
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
-def pca_scatter(space: FeatureSpace, clusters: pd.Series, tag: TagFn, cfg: PlotsConfig) -> None:
+def pca_scatter(space: FeatureSpace, clusters: pd.Series, tag: TagFn, cfg: PlotsConfig) -> Figure:
     """PC1 vs PC2 coloured by scenario type, and the explained variance per component.
 
     Outliers are deliberately not marked: per-type outlier counts are suppressed.
@@ -167,10 +169,10 @@ def pca_scatter(space: FeatureSpace, clusters: pd.Series, tag: TagFn, cfg: Plots
     bar_ax.set_ylabel("share of variance")
     bar_ax.set_title(tag("Explained variance"))
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
-def interval_plot(table: pd.DataFrame, tag: TagFn, cfg: PlotsConfig) -> None:
+def interval_plot(table: pd.DataFrame, tag: TagFn, cfg: PlotsConfig) -> Figure:
     """Mean speed per scenario type with its bootstrap interval (rows sorted by the caller)."""
     mean = table["mean speed (m/s)"]
     fig, ax = plt.subplots(figsize=(8, 4))
@@ -182,4 +184,4 @@ def interval_plot(table: pd.DataFrame, tag: TagFn, cfg: PlotsConfig) -> None:
     ax.set_xlabel("mean speed at t = 0 (m/s)")
     ax.set_title(tag("Speed by scenario type, 95% interval over whole sequences"))
     plt.tight_layout()
-    plt.show()
+    return fig
