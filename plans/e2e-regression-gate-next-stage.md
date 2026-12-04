@@ -533,9 +533,9 @@ no CRITICAL/HIGH review findings open.
 ### Deferred from the Step 7 reviews
 
 - Provenance: pin the model revision and library versions, write a run manifest, and fail on mismatch.
-- Parse failures: classified in `docs/parse_failures.md`. Still open: test one fix (keep the first five pairs of
-  a six-pair answer, rule written down before scoring) through the gate, and look into the answers that repeat
-  one point.
+- Parse failures: classified (`docs/parse_failures.md`) and the keep-first-five repair compared through the gate
+  (`docs/keep_first_five_results.md`, exploratory). Still open: why many answers repeat one point, and testing a
+  prompt or constrained-decoding fix on data not already used to choose it.
 - Latency and memory comparison of bf16 and int4.
 - Statistics: justify or change the multiplicity rule for PASS; resample the empirical differences in the
   false-PASS simulation; shard-level resampling; mask early-stopping rater paths in the geometry features.
@@ -581,3 +581,5 @@ no CRITICAL/HIGH review findings open.
   listed under Status.
 - 2026-12-04 Step 7 merged (PR #17); merged branches and worktrees removed. Follow-up: parse failures
   classified from the saved predictions; the parser and the verdict are unchanged.
+- 2026-12-04 Follow-up: keep-first-five rule committed before scoring, then run. Overall changes sign and passes;
+  the recommendation stays HOLD. Strict parser and result of record unchanged.

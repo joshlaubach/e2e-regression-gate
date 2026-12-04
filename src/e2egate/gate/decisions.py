@@ -244,7 +244,7 @@ def decide_zone(
     return INCONCLUSIVE, None
 
 
-def _sensitivity_col(delta: float) -> str:
+def sensitivity_col(delta: float) -> str:
     return f"verdict_delta_{delta:.2f}".replace(".", "p")
 
 
@@ -477,7 +477,7 @@ def run_gate(
             "adjustment_note": c.adjustment_note,
         }
         for delta in all_deltas:
-            row[_sensitivity_col(delta)] = c.sensitivity[delta]
+            row[sensitivity_col(delta)] = c.sensitivity[delta]
         rows.append(row)
 
     table = pd.DataFrame(rows)
