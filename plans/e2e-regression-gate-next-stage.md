@@ -586,3 +586,5 @@ no CRITICAL/HIGH review findings open.
   the recommendation stays HOLD. Strict parser and result of record unchanged.
 - 2026-12-04 Follow-up: run records, pinned model snapshot and version constraints added; published run recorded
   after the fact and 40 scenarios per model replayed identically.
+- 2026-12-04 Follow-up: README and writeup lead with a one-screen result; the writeup's detailed paragraphs moved
+  to `docs/results_detail.md`.
