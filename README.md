@@ -2,25 +2,28 @@
 
 [![CI](https://github.com/joshlaubach/e2e-regression-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/joshlaubach/e2e-regression-gate/actions/workflows/ci.yml)
 
-A regression benchmarking harness for end-to-end driving models. This repo is the gate that decides whether a driving model is allowed to ship. It is not a driving model.
+A regression benchmarking harness for end-to-end driving models: the gate that decides whether a new model version is allowed to ship. It is not a driving model.
 
-## In plain English
+It runs two versions of a model on the same expert-graded driving scenarios from the Waymo Open Dataset for End-to-End Driving, and gives each type of situation a verdict: PASS (shown to be no worse than the current model by more than a set margin), FAIL (shown to be worse by more than it) or INCONCLUSIVE (not enough evidence).
 
-Self-driving companies constantly build new versions of their driving software. A new version can look better on average while being worse in exactly the rare situations that matter (construction zones, a pedestrian stepping out from behind a truck, an aggressive cut-in), because rare situations barely move an average. This project builds the examiner, not the driver: it makes two versions of driving software take the same test, hundreds of difficult real driving moments from the Waymo Open Dataset for End-to-End Driving, each pre-graded by expert human judges, sorts the results by situation type, and for each type renders an honest verdict. PASS means provably no worse than the currently shipped model. FAIL means provably worse. INCONCLUSIVE means not enough evidence to tell, which for rare situations is often the truthful answer.
+## Result on real data
 
-The output is a one-page regression report a decision-maker can act on. It is the clinical trial, not the drug: invisible from outside the industry, but nothing ships without it.
+A vision-language model at full precision against the same model quantized to 4 bits, on 479 validation scenarios: **HOLD, do not ship yet.**
 
-See [docs/writeup.md](docs/writeup.md) for the full technical writeup (the causal-inference framing, what's real versus a toy-scale stand-in, and the self-critique section), and [PLAN.md](PLAN.md) for the design doc, decision log, and risk register.
-
-## Status
-
-| Phase | Deliverable | State |
+| | Strict parser (result of record) | Keep first five (exploratory) |
 |---|---|---|
-| 0 | PLAN.md (design, verified facts, statistics spec) | Done |
-| 1 | Data pipeline: streamed ingest, eval cache, taxonomy, data card | Done |
-| 2 | Model runs: kinematic floor, champion VLM, A/A replicate, quantized candidate | Done |
-| 3 | RFS scoring, statistical regression gate, stats unit tests | Done |
-| 4 | Regression report, technical writeup, self-critique | Done |
+| Parse failures out of 479, full precision / 4-bit | 72 / 143 | 20 / 6 |
+| Mean score (RFS), full precision / 4-bit | 5.991 / 5.684 | 6.260 / 6.525 |
+| Overall difference, 4-bit minus full precision | $-0.307$ $[-0.564, -0.052]$ | $+0.265$ $[+0.017, +0.518]$ |
+| Overall verdict | INCONCLUSIVE | PASS |
+| Recommendation | **HOLD** | **HOLD** |
+
+- **What the gate caught:** with a strict parser the 4-bit model scores lower. The interval excludes zero but does not show the loss exceeds the 0.25-point margin.
+- **Why:** mostly output format. 137 of its 143 unreadable answers have six coordinate pairs where five were asked for.
+- **The sign flip:** keeping the first five pairs reverses the difference. The [rule](docs/keep_first_five_rule.md) was committed before scoring, but chosen after seeing the strict result, so it is exploratory.
+- **Why it still does not ship:** three safety-critical situation types (Construction, Pedestrians, Cut-ins) have 15 to 52 scenarios, and the gate certifies no PASS below 60. Neither model beats a constant-velocity physics baseline (7.057).
+
+Read next: the [writeup](docs/writeup.md), the [results notebook](notebooks/02_results_and_decision.ipynb) (strict parser), [what the unreadable answers look like](docs/parse_failures.md), [how to reproduce a result](docs/reproducibility.md) and the [design doc](PLAN.md).
 
 ## Quickstart: see it work in 5 minutes, no Waymo registration needed
 
@@ -54,7 +57,7 @@ Everything above runs on synthetic fixtures. To reproduce this project's actual 
 4. `make score` scores every prediction against the real RFS oracle. This is pure Python/numpy with no special environment needed (Section 6.1, D15).
 5. `make gate` and `make report` run the statistical gate and render the full report to `reports/`, which is gitignored since it's real-data output, not committed. They need matplotlib, which is not a core dependency (the Waymo package pins an old matplotlib, so the `data` extra cannot share it): install it with `uv pip install -e ".[report]"` in whichever environment you run them from.
 
-Run on all 479 val scenarios, the gate's ship recommendation is HOLD: not yet cleared to ship. The Overall paired difference is $-0.307$ RFS points (candidate minus champion), with a Bonferroni-adjusted confidence interval of $[-0.564, -0.052]$ (95% simultaneous across all 12 groups): a statistically significant regression that has not been shown to exceed the $0.25$-point margin set as tolerable. Most of it is reliability: the quantized model fails to produce a readable answer on 89 scenarios the champion answers, against 18 the other way ($p \approx 1.8 \times 10^{-12}$), and on the 318 scenarios both answered the difference is $+0.023$ (95% interval about $[-0.17, +0.21]$; a description of that subset, not a causal estimate). An exploratory follow-up, with its [rule](docs/keep_first_five_rule.md) committed before scoring, accepts answers with one pair too many by keeping the first five: the Overall difference becomes $+0.265$ $[+0.017, +0.518]$ and the recommendation stays HOLD ([results](docs/keep_first_five_results.md)). The measured regression is therefore about output format under a strict parser. With the strict parser, every scenario-type bucket is INCONCLUSIVE or NO-TEST: the split provides 15 to 116 scenarios per bucket, short of the roughly 275 to 1,608 needed to resolve a $0.25$-point regression at this model pair's noise level. Because a group under `n_pass_min = 60` can never be certified PASS, three of the four safety-critical buckets (Construction 15, Cut-ins 20, Pedestrians 52) cannot be, so this split cannot yield a SHIP for any candidate. The saved run is [notebooks/02_results_and_decision.ipynb](notebooks/02_results_and_decision.ipynb); the full case, including its limitations and an earlier run that gave different figures, is in [docs/writeup.md](docs/writeup.md).
+The results of this run are summarised [above](#result-on-real-data).
 
 ## Repo layout
 
@@ -68,7 +71,7 @@ Run on all 479 val scenarios, the gate's ship recommendation is HOLD: not yet cl
 - `src/e2egate/audit/`: the data audit behind `notebooks/01_data_audit.ipynb`, one module per purpose: `config` (typed `configs/audit.yaml`), `loading` (cache or synthetic stand-in, per-scenario arrays), `kinematics` (speed/acceleration/jerk, manoeuvres), `integrity` (checks), `labels` (rater agreement), `images` (camera statistics), `tagging` (proxy tags and cross-tabs), `mining` (PCA, outliers), `resampling` (ICC, bootstrap over sequences), `plots`, and `display` (notebook report and the findings document). Small-cell suppression lives in `src/e2egate/data/disclosure.py`.
 - `notebooks/`: two notebooks, read in order. `01_data_audit.ipynb` is the first-look data audit of the real cache (integrity, camera and label statistics, motion, conditions, leakage), with small-cell suppression on every table; its findings are summarised in `docs/data_audit_findings.md`. `02_results_and_decision.ipynb` explains how the ship decision is made (paired design, per-group verdicts, reliability versus quality, with a labelled synthetic illustration of every verdict), looks at the real 479-scenario cache and at how the four models score on it, and ends with a "Decision" section whose recommendation and reasons are computed by the gate code (the same call as `scripts/run_gate.py`); it falls back to labelled synthetic data when no cache is present, and its key aggregate figures are saved to `docs/figures/`. Additive to the CLI path, not a replacement for it.
 - `configs/`: `gate.yaml` (statistical gate), `audit.yaml` and `results.yaml` (thresholds, seeds and paths for the two notebooks), and `models/` (one file per model variant).
-- `docs/data_card.md`, `docs/writeup.md`: what's in the eval cache, and the full technical writeup with the self-critique section.
+- `docs/data_card.md`, `docs/writeup.md`, `docs/results_detail.md`: what's in the eval cache, the technical writeup with the self-critique section, and the full account of the results.
 - `docs/reproducibility.md`, `docs/published_run.json`, `constraints-*.txt`: run records, pinned versions and what can be replayed.
 - `docs/keep_first_five_rule.md`, `docs/keep_first_five_results.md`: the exploratory parser-repair comparison.
 - `docs/parse_failures.md`: what the models' unreadable and degenerate answers look like (generated by `scripts/classify_failures.py`).
