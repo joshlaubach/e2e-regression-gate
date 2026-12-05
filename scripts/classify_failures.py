@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from e2egate import provenance
 from e2egate.data import cache
 from e2egate.models import qwen_zeroshot, schema
 from e2egate.results import parse_failures
@@ -49,14 +50,18 @@ def main() -> None:
 
     count_tokens = _token_counter() if args.count_tokens else None
     frames: dict[str, pd.DataFrame] = {}
+    inputs = {"cache_index": cache.index_path(args.cache_dir)}
     for role, model_id in ROLES.items():
-        df = pd.read_parquet(schema.predictions_path(args.predictions_dir, model_id))
+        inputs[f"{role}_predictions"] = schema.predictions_path(args.predictions_dir, model_id)
+        df = pd.read_parquet(inputs[f"{role}_predictions"])
         df = df.assign(speed_mps=[_ego_speed(args.cache_dir, s) for s in df["scenario_id"]])
         if count_tokens is not None:
             df = df.assign(tokens=df["raw_text"].map(count_tokens))
         frames[role] = df
 
     args.out.write_text(parse_failures.render_report(frames), encoding="ascii", newline="\n")
+    settings = {"count_tokens": args.count_tokens}
+    provenance.write_record(args.out, step="classify_failures", inputs=inputs, settings=settings)
     print(f"wrote {args.out}")
 
 

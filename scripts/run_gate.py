@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 import pandas as pd  # noqa: E402
 
+from e2egate import provenance  # noqa: E402
 from e2egate.data import cache as cache_mod  # noqa: E402
 from e2egate.eval import scoring  # noqa: E402
 from e2egate.gate import decisions  # noqa: E402
@@ -56,6 +57,20 @@ _SUMMARY_COLUMNS = (
     "n_nonzero",
     "variance_explained_frac",
 )
+
+
+def _record(output: Path, args: argparse.Namespace, control: Path, treatment: Path) -> None:
+    inputs = {"control_scores": control, "treatment_scores": treatment, "gate_config": args.config}
+    settings = {
+        "control": args.control,
+        "treatment": args.treatment,
+        "rng_seed": args.rng_seed,
+        "covariates": not args.no_covariates,
+        "allow_mismatch": args.allow_mismatch,
+    }
+    if not args.no_covariates:
+        inputs["cache_index"] = cache_mod.index_path(args.cache_dir)
+    provenance.write_record(output, step="gate", inputs=inputs, settings=settings)
 
 
 def main() -> None:
@@ -84,11 +99,25 @@ def main() -> None:
         help="mark this run as an A/A placebo for the report's A/A section (PLAN.md Section 6.5); "
         "never affects the gate computation itself, only report.render's presentation",
     )
+    parser.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="compare runs even if their records show different model revisions, libraries or cache",
+    )
     args = parser.parse_args()
 
     config = load_gate_config(args.config)
-    control_df = scoring.read_scored(scoring.scored_path(args.scores_dir, args.control))
-    treatment_df = scoring.read_scored(scoring.scored_path(args.scores_dir, args.treatment))
+    control_path = scoring.scored_path(args.scores_dir, args.control)
+    treatment_path = scoring.scored_path(args.scores_dir, args.treatment)
+    control_df = scoring.read_scored(control_path)
+    treatment_df = scoring.read_scored(treatment_path)
+    try:
+        for warning in provenance.check_comparable(control_path, treatment_path):
+            print(f"warning: {warning}")
+    except provenance.ProvenanceMismatch as mismatch:
+        if not args.allow_mismatch:
+            parser.error(f"{mismatch} (--allow-mismatch to compare anyway)")
+        print(f"warning: {mismatch}")
 
     covariates_df = None
     if not args.no_covariates:
@@ -112,6 +141,7 @@ def main() -> None:
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         result.table.to_csv(args.out, index=False)
+        _record(args.out, args, control_path, treatment_path)
         print(f"\nfull table written to {args.out}")
 
     if args.report_dir is not None:
@@ -125,6 +155,7 @@ def main() -> None:
             is_placebo=args.placebo,
         )
         write_report(ctx, args.report_dir)
+        _record(args.report_dir / "report.md", args, control_path, treatment_path)
         print(f"report written to {args.report_dir}")
 
 

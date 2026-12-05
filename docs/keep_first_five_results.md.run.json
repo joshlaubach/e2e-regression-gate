@@ -1,0 +1,54 @@
+{
+  "code": {
+    "commit": "a1b1b10ade33c175d10511f6c3a6e521c7992e73",
+    "uncommitted_changes": false
+  },
+  "created_utc": "2026-12-04T23:24:27+00:00",
+  "environment": {
+    "packages": {
+      "accelerate": "1.16.0",
+      "bitsandbytes": "0.50.2",
+      "numpy": "2.5.4",
+      "pandas": "3.1.2",
+      "pillow": "13.0.0",
+      "pyarrow": "26.0.1",
+      "qwen-vl-utils": "0.0.14",
+      "scipy": "1.18.1",
+      "tokenizers": "0.23.3",
+      "torch": "2.11.0+cu128",
+      "torchvision": "0.26.0+cu128",
+      "transformers": "5.25.0"
+    },
+    "python": "3.12.13",
+    "system": "Linux"
+  },
+  "inputs": {
+    "cache_index": {
+      "file": "index.parquet",
+      "run": null,
+      "sha256": "aa4fe5349842c260c9560c126fa26ba3860c89f1c228a7c7a54072e29e8d571e"
+    },
+    "candidate_predictions": {
+      "file": "qwen_zs_int4.parquet",
+      "run": null,
+      "sha256": "e7b82d31118e7b2c7eed806fd6246293b6e415d46a3b33fc318749af99a47db3"
+    },
+    "champion_predictions": {
+      "file": "qwen_zs_bf16.parquet",
+      "run": null,
+      "sha256": "dd8d301f95b5d0cbde5ed16e64c2a38e9174b154db3769475dff82b80e17b9c9"
+    },
+    "gate_config": {
+      "file": "gate.yaml",
+      "run": null,
+      "sha256": "ef87386cb7202f0c23abc98719cdf7207714bc24eb65fbf56956e49adae0bb1d"
+    }
+  },
+  "output": {
+    "file": "keep_first_five_results.md",
+    "sha256": "34933fcf4c97c023fa94d663d88700ed0bf4edd6b0696ac43da882d860d79fae"
+  },
+  "schema_version": 1,
+  "settings": {},
+  "step": "keep_first_five"
+}

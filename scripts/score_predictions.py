@@ -24,6 +24,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from e2egate import provenance  # noqa: E402
+from e2egate.data import cache as cache_mod  # noqa: E402
 from e2egate.eval import scoring  # noqa: E402
 from e2egate.models import schema  # noqa: E402
 
@@ -44,6 +46,8 @@ def main() -> None:
         rows = scoring.score_predictions(args.cache_dir, pred_path)
         out_path = scoring.scored_path(args.out_dir, model_id)
         scoring.write_scored(out_path, rows)
+        inputs = {"predictions": pred_path, "cache_index": cache_mod.index_path(args.cache_dir)}
+        provenance.write_record(out_path, step="score", inputs=inputs, settings={"model_id": model_id})
         elapsed = time.time() - t0
 
         df = scoring.read_scored(out_path)

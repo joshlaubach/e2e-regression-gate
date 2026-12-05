@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from e2egate import provenance
 from e2egate.data import cache
 from e2egate.eval import buckets, scoring
 from e2egate.gate.config import load_gate_config
@@ -50,8 +51,10 @@ def main() -> None:
         parser.error("--work-dir must differ from --predictions-dir: saved predictions are never overwritten")
 
     strict, ruled, recovered = {}, {}, {}
+    inputs = {"cache_index": cache.index_path(args.cache_dir), "gate_config": args.config}
     for role, model_id in ROLES.items():
         source = schema.predictions_path(args.predictions_dir, model_id)
+        inputs[f"{role}_predictions"] = source
         repaired, recovered[role] = keep_first_five.keep_first_five(schema.read_predictions(source))
         target = schema.predictions_path(args.work_dir, model_id)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +71,7 @@ def main() -> None:
     )
     _check_published(run)
     args.out.write_text(keep_first_five.render_report(run), encoding="ascii", newline="\n")
+    provenance.write_record(args.out, step="keep_first_five", inputs=inputs, settings={})
     print(f"wrote {args.out}")
 
 
