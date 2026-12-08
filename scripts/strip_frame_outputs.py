@@ -1,8 +1,9 @@
-"""Remove the outputs of `frames`-tagged notebook cells (camera images) in place.
+"""Remove the outputs of `frames`- and `scenario-level`-tagged notebook cells in place.
 
-The Waymo license forbids redistributing frames and this repo is public, so the
-pre-commit hook (scripts/pre-commit, installed with `make install-hooks`) runs this on
-every staged notebook. Usage: python scripts/strip_frame_outputs.py notebooks/x.ipynb ...
+The Waymo license forbids redistributing frames (camera images), and scenario-level
+trajectory figures are stripped because permission to redistribute them has not been
+established. This repo is public, so the pre-commit hook (scripts/pre-commit, installed
+with `make install-hooks`) runs this on every staged notebook. Usage: python scripts/strip_frame_outputs.py notebooks/x.ipynb ...
 """
 
 from __future__ import annotations

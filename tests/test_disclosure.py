@@ -221,11 +221,13 @@ def test_frame_cells_are_cleared_but_figures_kept():
         "cells": [
             {"cell_type": "code", "metadata": {"tags": ["frames"]}, "outputs": [{"output_type": "display_data"}]},
             {"cell_type": "code", "metadata": {"tags": []}, "outputs": [{"output_type": "display_data"}]},
+            {"cell_type": "code", "metadata": {"tags": ["scenario-level"]}, "outputs": [{"output_type": "x"}]},
         ]
     }
     cleared = d.clear_frame_outputs(nb)
     assert cleared["cells"][0]["outputs"] == []
     assert len(cleared["cells"][1]["outputs"]) == 1
+    assert cleared["cells"][2]["outputs"] == []
     assert len(nb["cells"][0]["outputs"]) == 1  # original untouched
 
 

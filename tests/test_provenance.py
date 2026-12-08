@@ -131,7 +131,7 @@ def test_predict_score_gate_leave_a_chain_of_records(tmp_path):
     run("score_predictions.py", "--model", "kinematic", "--cache-dir", "cache", "--predictions-dir", "pred",
         "--out-dir", "scores")  # fmt: skip
     run("run_gate.py", "--control", "kinematic", "--treatment", "kinematic", "--scores-dir", "scores",
-        "--cache-dir", "cache", "--config", str(REPO / "configs" / "gate.yaml"), "--out", "gate.csv")  # fmt: skip
+        "--config", str(REPO / "configs" / "gate.yaml"), "--out", "gate.csv")  # fmt: skip
 
     record = provenance.read_record(tmp_path / "gate.csv")
     assert record["step"] == "gate"

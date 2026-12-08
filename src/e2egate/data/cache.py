@@ -34,7 +34,6 @@ import json
 import re
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
-from typing import Optional
 
 import pandas as pd
 

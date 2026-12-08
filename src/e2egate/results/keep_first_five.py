@@ -48,7 +48,7 @@ class Comparison:
     config: GateConfig
 
     def gate(self, scored: Mapping[str, pd.DataFrame]) -> decisions.GateResult:
-        return decision.run_champion_vs_candidate(scored["champion"], scored["candidate"], self.index, self.config)
+        return decision.run_champion_vs_candidate(scored["champion"], scored["candidate"], self.config)
 
 
 def model_table(run: Comparison) -> pd.DataFrame:

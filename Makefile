@@ -14,7 +14,7 @@ help:
 	@echo "  gate     Phase 3: run the statistical regression gate"
 	@echo "  report   Phase 4: render the regression report"
 	@echo "  test     Run the test suite (includes ASCII compliance)"
-	@echo "  install-hooks  Install the pre-commit hook that strips camera frames from notebooks"
+	@echo "  install-hooks  Install the pre-commit hook that strips camera frames and scenario-level figures from notebooks"
 	@echo "  audit    Run the data-audit notebook in place (needs the real cache, else synthetic)"
 	@echo "  lint     ruff check + format check (audit, results, api, notebooks, tests)"
 
@@ -62,7 +62,7 @@ install-hooks:
 audit:
 	jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_audit.ipynb
 
-LINT_FILES = src/e2egate/audit src/e2egate/results src/e2egate/api src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py scripts/classify_failures.py scripts/run_keep_first_five.py src/e2egate/provenance.py scripts/dev/notebook_outputs.py notebooks/01_data_audit.ipynb notebooks/02_results_and_decision.ipynb tests
+LINT_FILES = src/e2egate/audit src/e2egate/results src/e2egate/api src/e2egate/data/disclosure.py scripts/strip_frame_outputs.py scripts/classify_failures.py scripts/run_keep_first_five.py src/e2egate/provenance.py notebooks/01_data_audit.ipynb notebooks/02_results_and_decision.ipynb tests
 
 lint:
 	ruff check $(LINT_FILES)

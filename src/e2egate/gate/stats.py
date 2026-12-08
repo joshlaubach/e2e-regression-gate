@@ -89,8 +89,10 @@ def sign_flip_permutation_test(
     mc_draws: int,
     rng: Optional[np.random.Generator] = None,
 ) -> PermutationResult:
-    """One-sided exact sign-flip permutation test of H0: mu_d >= 0 vs
-    H1: mu_d < 0 (PLAN.md Section 6.2):
+    """One-sided sign-flip permutation test (PLAN.md Section 6.2). H0: the
+    paired differences are symmetric about 0; H1: they are shifted toward
+    negative values. It tests symmetry about zero, not the non-inferiority
+    margin, so it is a diagnostic, not the verdict:
 
         p = 2**-n * sum_eps 1[mean(eps * d) <= mean(d)_observed]
 

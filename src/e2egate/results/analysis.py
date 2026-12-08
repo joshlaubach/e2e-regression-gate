@@ -49,11 +49,11 @@ SIM_BOOTSTRAP_RESAMPLES = 500
 
 def bootstrap_mean_ci(x, n_resamples: int = BOOTSTRAP_RESAMPLES, seed: int = 0) -> tuple[float, float]:
     """95% percentile bootstrap interval for the mean of ``x``."""
-    rng = np.random.default_rng(seed)
     x = np.asarray(x, dtype=float)
-    means = x[rng.integers(0, len(x), (n_resamples, len(x)))].mean(axis=1)
-    lo, hi = np.quantile(means, [0.025, 0.975])
-    return float(lo), float(hi)
+    if len(x) == 1:  # every resample is the single value; the gate's interval needs n >= 2
+        return float(x[0]), float(x[0])
+    ci = gate_stats.percentile_mean_ci(x, 0.95, n_resamples, np.random.default_rng(seed))
+    return ci.lo, ci.hi
 
 
 def path_length(points: np.ndarray) -> float:

@@ -224,7 +224,6 @@ def test_markdown_has_all_required_sections(tmp_path):
         "## Per-group results",
         "## Forest plot",
         "## Score distribution shift",
-        "## Regression adjustment",
         "## Failure-mode table",
         "## Reliability vs. quality: what is driving the regression",
         "## Delta-sensitivity",
@@ -276,6 +275,24 @@ def test_power_caveats_render_with_real_power_computation(tmp_path):
     md = (tmp_path / "out" / "report.md").read_text(encoding="ascii")
     assert "| YES |" in md
     assert "roughly" in md  # the "what would change this verdict" plain sentence
+    assert "for 80% power at a" in md and "-point difference; only" in md
+    assert "in either direction" in md and "ignores the PASS floor" in md
+
+
+def test_markdown_and_html_carry_the_same_shared_prose(tmp_path):
+    ctx = _build_context(tmp_path / "fixture", is_placebo=False)
+    write_report(ctx, tmp_path / "out")
+    md = (tmp_path / "out" / "report.md").read_text(encoding="ascii")
+    html_text = (tmp_path / "out" / "report.html").read_text(encoding="ascii")
+    for phrase in (
+        "scored 4.0 rather than dropped (4.0 is the score of a trajectory outside every rater's trust region",
+        "Most of the gap between the two mean-difference numbers above comes from the scenarios",
+        "it is not an unbiased estimate of either model's trajectory quality",
+        "ignores the PASS floor",
+        "reflects too little data, not evidence either way",
+    ):
+        assert phrase in md and phrase in html_text, phrase
+    assert "RFS floor rather than" not in md and "attributable to" not in md
 
 
 def test_reliability_section_renders_for_real_report_not_placebo(tmp_path):

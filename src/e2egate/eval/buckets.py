@@ -7,7 +7,7 @@ n_min/NO-TEST decision itself belongs to `e2egate.gate.decisions`.
 
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from typing import Mapping
 
 from e2egate.data import taxonomy
 

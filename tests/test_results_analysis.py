@@ -310,16 +310,8 @@ def test_run_champion_vs_candidate_matches_a_direct_gate_call(illustration):
     from e2egate.results import decision
 
     shown, _ = illustration
-    index = pd.DataFrame(
-        {
-            "scenario_id": shown.champion["scenario_id"],
-            "ego_speed_mps": 5.0,
-            "routing_command": "GO_STRAIGHT",
-        }
-    )
-
-    via_helper = decision.run_champion_vs_candidate(shown.champion, shown.candidate, index, shown.gate_cfg)
-    direct = decisions.run_gate(shown.champion, shown.candidate, shown.gate_cfg, covariates_df=index, rng_seed=0)
+    via_helper = decision.run_champion_vs_candidate(shown.champion, shown.candidate, shown.gate_cfg)
+    direct = decisions.run_gate(shown.champion, shown.candidate, shown.gate_cfg, rng_seed=0)
 
     pd.testing.assert_frame_equal(via_helper.table, direct.table)
     assert via_helper.ship_recommendation == direct.ship_recommendation
@@ -343,10 +335,29 @@ def test_explain_decision_says_a_small_safety_bucket_is_under_the_pass_floor(ill
     from e2egate.results import decision
 
     shown, _ = illustration
-    table = shown.result.table.copy()
-    table.loc[table["group"] == "Cyclists", ["n", "verdict"]] = [20, decisions.INCONCLUSIVE]
+    table = shown.result.table.copy().astype({"annotation": object})
+    cyclists = table["group"] == "Cyclists"
+    table.loc[cyclists, ["n", "verdict", "ci_lo", "ci_hi"]] = [20, decisions.INCONCLUSIVE, -0.10, 0.30]
+    table.loc[cyclists, "annotation"] = decisions.ANNOTATION_PASS_N_TOO_SMALL
     hold = decisions.GateResult(table=table, ship_recommendation=decisions.HOLD, blocking_groups=["Cyclists"])
 
     result = decision.explain_decision(hold, shown.gate_cfg, shown.champion, shown.candidate)
 
-    assert any("Cyclists is INCONCLUSIVE and cannot be certified PASS" in r for r in result.reasons)
+    reason = next(r for r in result.reasons if r.startswith("Cyclists"))
+    assert "its interval (-0.10 to +0.30) clears the margin, but n = 20 is under the PASS floor" in reason
+
+
+def test_explain_decision_does_not_blame_the_floor_alone_when_the_interval_misses_the_margin(illustration):
+    from e2egate.results import decision
+
+    shown, _ = illustration
+    table = shown.result.table.copy().astype({"annotation": object})
+    cyclists = table["group"] == "Cyclists"
+    table.loc[cyclists, ["n", "verdict", "ci_lo", "ci_hi"]] = [20, decisions.INCONCLUSIVE, -0.90, 0.30]
+    table.loc[cyclists, "annotation"] = None
+    hold = decisions.GateResult(table=table, ship_recommendation=decisions.HOLD, blocking_groups=["Cyclists"])
+
+    result = decision.explain_decision(hold, shown.gate_cfg, shown.champion, shown.candidate)
+
+    reason = next(r for r in result.reasons if r.startswith("Cyclists"))
+    assert "(-0.90 to +0.30) does not clear the margin, and n = 20 is under the PASS floor" in reason

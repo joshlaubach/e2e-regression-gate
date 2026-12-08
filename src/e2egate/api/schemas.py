@@ -63,9 +63,6 @@ class GroupResult(BaseModel):
     n_star: float | None
     n_nonzero: int
     structurally_underpowered: bool
-    mean_diff_adjusted: float | None
-    variance_explained_frac: float | None
-    adjustment_note: str | None
     sensitivity: dict[str, str] = Field(description="Verdict at each sensitivity margin, keyed by column name.")
 
 

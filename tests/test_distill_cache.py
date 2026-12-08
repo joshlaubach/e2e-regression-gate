@@ -86,8 +86,8 @@ def test_lookup_raw_cluster_tag_end_to_end_with_taxonomy_normalization():
 
 def test_sequence_name_from_context_strips_frame_suffix():
     assert (
-        distill_cache._sequence_name_from_context("11d68b183960928432c0ab7af24ac86d-058")
-        == "11d68b183960928432c0ab7af24ac86d"
+        distill_cache._sequence_name_from_context("0123456789abcdef0123456789abcdef-058")
+        == "0123456789abcdef0123456789abcdef"
     )
 
 

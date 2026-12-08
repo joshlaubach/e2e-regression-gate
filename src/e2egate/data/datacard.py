@@ -27,21 +27,31 @@ LEAKAGE_POLICY_TEXT = """\
 We do no training, so classic train/eval leakage is absent by
 construction. What still matters, documented here:
 
-(a) Eval = all 479 val scenarios, scenario-disjoint from anything used
-to build prompts.
+(a) Eval = all 479 val scenarios. No train split was downloaded, and
+the primary `qwen_zs` model is zero-shot: no few-shot exemplars are
+used.
 
-(b) Any few-shot exemplars for the primary `qwen_zs` prompted model
-come from the train split only.
+(b) The eval set is not independent of prompt development. The prompt
+wording was refined after a smoke test of the real model on val
+scenarios (2026-07-05; see src/e2egate/models/qwen_zeroshot.py), and
+the strict parsing rule (exactly five [x, y] pairs) was fixed on
+2026-07-09, after six-pair answers had been seen in a 4-bit smoke-test
+run. Both model variants share the prompt and the parser, so the
+paired design still controls for scenario differences, but it does not
+show that the measured effect would hold on an untouched evaluation
+set.
 
 (c) Contamination caveat: published models that were fine-tuned or
 RL-trained touched val during their own development (Poutine's GRPO
 used fewer than 500 val frames; AutoVLA likely similar), so absolute
-RFS on val is optimistic for them. This does not apply to `qwen_zs`
-itself, since D4's zero-shot primary path never trains or fine-tunes
-on val. This caveat does **not** affect the champion-vs-quantized-
-candidate gate either way, because both variants share any
-contamination (see the identification DAG below). Stated honestly in
-the data card and writeup.
+RFS on val is optimistic for them. This project never trains or
+fine-tunes on val; whether the base Qwen2.5-VL weights saw these
+scenes in pretraining is unknown. Contamination cannot confound the
+champion-vs-quantized-candidate gate, because both variants run on
+every scenario (see the identification DAG below), but it can modify
+the effect: if quantization interacts with memorized scenarios, the
+measured difference may not carry over to clean data. Stated in the
+data card and writeup.
 """
 
 # Verbatim from PLAN.md, Section 6.0.

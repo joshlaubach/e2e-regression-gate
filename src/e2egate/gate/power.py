@@ -6,15 +6,21 @@ cannot really resolve a delta-sized regression) the inverted n* needed to.
 Two different things are reported here, and they answer different
 questions (audit finding, 2026-12-01):
 
-* The MDE and n* describe the rule that decides the verdict: the
-  Bonferroni-level two-sided bootstrap CI excluding 0. They use the
-  (1 - alpha_c/2) tail of that two-sided interval and, at small n, a
+* The MDE is the smallest true difference, in either direction, that
+  the Bonferroni-level two-sided interval would separate from zero with
+  `power_target` probability at the group's n and observed spread. It
+  uses the (1 - alpha_c/2) tail of that interval and, at small n, a
   Student-t quantile with n-1 degrees of freedom (the normal quantile
   understated the MDE by ~12% at n=15). n* is the smallest n whose MDE
   is at most delta, so the two are one formula read in two directions.
-  They measure the power to detect a regression of a given size
-  against zero; certifying PASS or FAIL against the margin -delta needs
-  more (see decisions.decide_zone and n_pass_min).
+  The verdict compares the interval with -delta, not 0 (see
+  decisions.decide_zone), but the same arithmetic applies: when the true
+  difference is 0, MDE <= delta is the condition for reaching PASS with
+  `power_target` probability (ignoring n_pass_min), and a true
+  regression of size D reaches FAIL with that probability only if
+  D >= delta + MDE. The formula treats the interval as a t interval; the
+  percentile bootstrap is narrower at small n, so these are planning
+  estimates.
 * The feasibility check is about the sign-flip permutation test, which
   is a diagnostic and not the verdict rule. `structurally_underpowered`
   therefore does NOT mean the verdict can never be FAIL: a tight, clearly
