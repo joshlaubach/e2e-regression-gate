@@ -1,7 +1,7 @@
 """The ship decision for the results notebook, computed with the project's gate.
 
-``run_champion_vs_candidate`` makes the same call as ``scripts/run_gate.py`` (covariate
-adjustment on, ``rng_seed`` 0), so the notebook's recommendation and per-group verdicts
+``run_champion_vs_candidate`` makes the same call as ``scripts/run_gate.py``
+(``rng_seed`` 0), so the notebook's recommendation and per-group verdicts
 equal that script's ``ship_recommendation:`` line and verdict column. ``explain_decision``
 turns the gate result into the reasons behind the recommendation; nothing in it is typed
 in, every sentence is built from the table and the failure counts.
@@ -24,11 +24,10 @@ RELIABILITY_SHARE = 0.5  # both-parsed difference under this share of the overal
 
 
 def run_champion_vs_candidate(
-    champion: pd.DataFrame, candidate: pd.DataFrame, index: pd.DataFrame, gate_cfg: GateConfig
+    champion: pd.DataFrame, candidate: pd.DataFrame, gate_cfg: GateConfig
 ) -> decisions.GateResult:
     """Run the gate exactly as ``scripts/run_gate.py`` does (control = champion, treatment = candidate)."""
-    covariates = index[["scenario_id", "ego_speed_mps", "routing_command"]]
-    return decisions.run_gate(champion, candidate, gate_cfg, covariates_df=covariates, rng_seed=GATE_RNG_SEED)
+    return decisions.run_gate(champion, candidate, gate_cfg, rng_seed=GATE_RNG_SEED)
 
 
 @dataclass(frozen=True)
@@ -47,12 +46,13 @@ def _group_reason(row: pd.Series, gate_cfg: GateConfig) -> str:
         return f"{group} is FAIL: its whole interval ({row['ci_lo']:+.2f} to {row['ci_hi']:+.2f}) is worse than the margin."
     if verdict == decisions.NO_TEST:
         return f"{group} cannot be tested: n = {n} is under the minimum of {gate_cfg.n_min}."
+    interval = f"its interval ({row['ci_lo']:+.2f} to {row['ci_hi']:+.2f})"
+    floor = f"n = {n} is under the PASS floor of {gate_cfg.n_pass_min}"
+    if row.get("annotation") == decisions.ANNOTATION_PASS_N_TOO_SMALL:
+        return f"{group} is {verdict}: {interval} clears the margin, but {floor}."
     if row["n"] < gate_cfg.n_pass_min:
-        return (
-            f"{group} is {verdict} and cannot be certified PASS: n = {n} is under the PASS floor "
-            f"of {gate_cfg.n_pass_min}."
-        )
-    return f"{group} is {verdict}: its interval ({row['ci_lo']:+.2f} to {row['ci_hi']:+.2f}) does not clear the margin."
+        return f"{group} is {verdict}: {interval} does not clear the margin, and {floor} in any case."
+    return f"{group} is {verdict}: {interval} does not clear the margin."
 
 
 def _reliability_reason(
@@ -69,7 +69,13 @@ def _reliability_reason(
         f"{transition.both_parsed} scenarios both parsed"
     )
     mostly = overall < 0 and abs(both) < RELIABILITY_SHARE * abs(overall)
-    return split + (": the regression is mostly reliability, not driving quality." if mostly else ".")
+    if not mostly:
+        return split + "."
+    return split + (
+        ": most of the regression comes from scenarios where only one model's answer could be parsed. The "
+        "both-parsed difference is descriptive only: which scenarios both models parse depends on the models, "
+        "so it is not an unbiased measure of driving quality."
+    )
 
 
 def explain_decision(

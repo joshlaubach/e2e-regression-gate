@@ -187,7 +187,7 @@ def test_decision_equals_an_independent_run_of_the_gate(executed_notebook):
     quick = dataclasses.replace(
         gate_cfg, bootstrap_resamples=2000, permutation_mc_draws=2000
     )  # as the notebook does off real data
-    expected = decision.run_champion_vs_candidate(scored["champion"], scored["candidate"], session.index, quick)
+    expected = decision.run_champion_vs_candidate(scored["champion"], scored["candidate"], quick)
 
     assert line.group(1) == expected.ship_recommendation
     assert blocking.group(1) == str(expected.blocking_groups)

@@ -248,11 +248,15 @@ def shown(df: pd.DataFrame, name: str, kind: str = "counts", raw_dir: Path | str
     return suppress_counts(df) if kind == "counts" else suppress_stats(df)
 
 
+STRIPPED_TAGS = ("frames", "scenario-level")
+
+
 def clear_frame_outputs(nb: dict) -> dict:
-    """Return a copy of a notebook dict with the outputs of ``frames``-tagged cells emptied."""
+    """Return a copy of a notebook dict with the outputs of ``frames``- and ``scenario-level``-tagged
+    cells emptied."""
     out = copy.deepcopy(nb)
     for cell in out["cells"]:
-        if "frames" in cell.get("metadata", {}).get("tags", []):
+        if any(tag in STRIPPED_TAGS for tag in cell.get("metadata", {}).get("tags", [])):
             cell["outputs"] = []
             cell["execution_count"] = None
     return out

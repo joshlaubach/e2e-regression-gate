@@ -48,27 +48,9 @@ An A/A placebo run compares the champion model against a second copy of itself (
 - Verdict counts: INCONCLUSIVE=10, PASS=1, NO-TEST=1
 - Any FAIL verdicts: none, as expected.
 
-## Regression adjustment
-
-The verdict above always comes from the primary (unadjusted) confidence interval. The regression-adjusted estimate (PLAN.md Section 6.3: initial ego speed and routing command as pre-treatment covariates) is a robustness check reported alongside it, never blended into the verdict. Because the covariates are centered within each group, the adjusted point estimate is always identical to the plain mean difference above by construction; the only new information here is how much of the within-group variance the covariates explain.
-
-| Group | Variance explained | Note |
-|---|---|---|
-| Overall | 0.0% | - |
-| Intersection | 0.0% | - |
-| Pedestrians | 0.0% | - |
-| Cyclists | 0.0% | - |
-| Multi-Lane Maneuvers | 0.0% | - |
-| Single-Lane Maneuvers | 0.0% | - |
-| Cut-ins | 0.0% | - |
-| Foreign Object Debris | 0.0% | - |
-| Special Vehicles | 0.0% | - |
-| Spotlight | 0.0% | - |
-| Others | 0.0% | - |
-
 ## Failure-mode table
 
-A `failure_flag=True` row means the model's raw output could not be parsed into a trajectory at all; it is still scored (at the RFS floor), never dropped. Differential failure rates between control and treatment are themselves a finding, not just an implementation detail.
+A `failure_flag=True` row means the model's raw output could not be parsed into a trajectory at all; it is still scored (4.0, the score of a trajectory outside every rater's trust region), never dropped. Differential failure rates between control and treatment are themselves a finding, not just an implementation detail.
 
 | Model | n scenarios | n parse failures | Failure rate |
 |---|---|---|---|
@@ -96,7 +78,7 @@ How each group's verdict would change if the non-inferiority margin were tighten
 
 ## Power caveats
 
-Every tested group's confidence interval is only as fine-grained as its sample size allows. The minimum detectable effect (MDE) below is the smallest true regression this test could reliably catch (80% power) at that group's actual sample size, computed from a standard power formula; a group whose MDE is much larger than the non-inferiority margin (delta=0.25) cannot rule a real regression in or out with confidence yet, even where its current verdict reads PASS. The 'nonzero differences' column shows how many of the group's paired differences are not exactly tied at zero; a group with very few can be structurally unable to reject at any effect size, which the MDE alone would otherwise read as merely 'large'. That flag describes the sign-flip permutation diagnostic, not the verdict: the verdict comes from the confidence interval, so it is not a statement that the verdict cannot be FAIL.
+Every tested group's confidence interval is only as fine-grained as its sample size allows. The minimum detectable effect (MDE) below is the smallest true difference, in either direction, that the group's Bonferroni-level interval would separate from zero 80% of the time at its actual sample size. It is a planning estimate from a standard power formula: it uses the observed spread of the group's paired differences and ignores the PASS floor. A group whose MDE is much larger than the non-inferiority margin (delta=0.25) is unlikely to reach PASS even when the two models are equally good, and only a regression well beyond the margin would show up as FAIL; an INCONCLUSIVE verdict there reflects too little data, not evidence either way. The "nonzero differences" column shows how many of the group's paired differences are not exactly tied at zero; a group with very few can be structurally unable to reject at any effect size, which the MDE alone would otherwise read as merely "large". That flag describes the sign-flip permutation diagnostic, not the verdict: the verdict comes from the confidence interval, so it is not a statement that the verdict cannot be FAIL.
 
 | Group | n | Nonzero differences | MDE | Structurally underpowered |
 |---|---|---|---|---|
@@ -114,15 +96,15 @@ Every tested group's confidence interval is only as fine-grained as its sample s
 
 ## What would change this verdict
 
-- **Overall** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 107 are available in this run.
-- **Intersection** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Pedestrians** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Cyclists** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 15 are available in this run.
-- **Multi-Lane Maneuvers** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Single-Lane Maneuvers** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Cut-ins** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Foreign Object Debris** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 25 are available in this run.
-- **Special Vehicles** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Spotlight** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
-- **Others** would need roughly 1 scenarios of this type to reliably detect a 0.25-point regression; only 8 are available in this run.
+- **Overall** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 107 are available in this run.
+- **Intersection** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Pedestrians** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Cyclists** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 15 are available in this run.
+- **Multi-Lane Maneuvers** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Single-Lane Maneuvers** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Cut-ins** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Foreign Object Debris** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 25 are available in this run.
+- **Special Vehicles** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Spotlight** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
+- **Others** would need roughly 1 scenarios of this type for 80% power at a 0.25-point difference; only 8 are available in this run.
 

@@ -13,8 +13,9 @@ n >= 5 and min/max n >= 20, and the true tables are written to the gitignored
 package once (`uv pip install -e .`) so the notebook can import it. It reads the cache at
 `data/cache`, or `E2E_CACHE_DIR` if set, and otherwise runs on a labelled
 synthetic stand-in (force with `E2E_EDA_FORCE_SYNTHETIC=1`). Cells tagged
-`frames` draw camera images when you run it; their outputs are removed before
-commit by `scripts/pre-commit` (install with `make install-hooks`, or run
+`frames` draw camera images, and cells tagged `scenario-level` draw individual
+scenarios' paths, when you run it; their outputs are removed before commit by
+`scripts/pre-commit` (install with `make install-hooks`, or run
 `python scripts/strip_frame_outputs.py notebooks/01_data_audit.ipynb`).
 
 # Notebooks
@@ -33,8 +34,11 @@ call as `scripts/run_gate.py` (its `ship_recommendation:` line and verdict colum
 "what this shows" line is computed from the data in its own cell. Tables from real data pass through
 `e2egate.data.disclosure` (small cells show as `<5`). It reads the real cache at `data/cache` when it
 exists; otherwise (or with `E2E_EDA_FORCE_SYNTHETIC=1`) it generates a seeded synthetic stand-in and
-tags every figure title `[SYNTHETIC]`. Charts of the real data are aggregates plus six anonymous
-examples chosen by a fixed rule; no scenario IDs or camera frames are shown. The code is in
+tags every figure title `[SYNTHETIC]`. Committed charts of the real data are aggregates and plots of
+per-scenario summary values without identifiers. The six example scenarios (chosen by a fixed rule)
+and the overlay of all future paths are drawn when you run it, but those cells are tagged
+`scenario-level` and their outputs are removed before commit, because permission to redistribute
+them has not been established. No scenario IDs or camera frames are shown. The code is in
 `src/e2egate/results/` and the settings in `configs/results.yaml` and `configs/gate.yaml`. It needs
 the `report` extra (`uv pip install -e ".[report]"`, which includes seaborn) and, to refresh the saved
 figures, the real cache and scored predictions (`make data predict score`).

@@ -4,9 +4,8 @@ public entry points `compute_paired_diffs`, `run_gate`, and
 real gate runs.
 
 Composes e2egate.gate.stats (percentile bootstrap CI, sign-flip
-permutation), e2egate.gate.power (closed-form MDE/n*), and
-e2egate.gate.adjust (regression adjustment) into one table with exactly
-the 12 fixed groups from e2egate.eval.buckets.GROUPS, in that order,
+permutation) and e2egate.gate.power (closed-form MDE/n*) into one table
+with exactly the 12 fixed groups from e2egate.eval.buckets.GROUPS, in that order,
 plus a deterministic ship recommendation.
 
 One judgment call PLAN.md Section 6.2 leaves slightly open, documented
@@ -31,7 +30,6 @@ import pandas as pd
 from scipy.stats import binomtest
 
 from e2egate.eval import buckets, scoring
-from e2egate.gate import adjust as gate_adjust
 from e2egate.gate import power as gate_power
 from e2egate.gate import stats as gate_stats
 from e2egate.gate.config import GateConfig
@@ -60,8 +58,6 @@ PAIRED_DIFF_COLUMNS: tuple[str, ...] = (
     "rfs_treatment",
     "d",
 )
-
-_REQUIRED_COVARIATE_COLUMNS = ("scenario_id", "ego_speed_mps", "routing_command")
 
 
 def compute_paired_diffs(
@@ -149,11 +145,12 @@ def failure_transition_summary(
     """Reliability-vs-quality decomposition (PLAN.md Section 6.2),
     computed once at the Overall level, never per-bucket.
 
-    A malformed prediction is scored at the RFS floor rather than
-    dropped, so a candidate that merely fails to produce a parseable
-    trajectory more often will show a lower mean RFS even if its
-    trajectory quality, on the scenarios it does parse, is identical to
-    the champion's. This function separates the two: it cross-tabulates
+    A malformed prediction is scored 4.0 (the RFS of a trajectory
+    outside every rater's trust region) rather than dropped, so a
+    candidate that merely fails to produce a parseable trajectory more
+    often will usually show a lower mean RFS even if its trajectory
+    quality, on the scenarios it does parse, is identical to the
+    champion's. This function separates the two: it cross-tabulates
     each scenario's parse status under both models, restricts the mean
     paired difference to scenarios both models parsed, and runs an
     exact two-sided binomial test on the discordant pairs (scenarios
@@ -269,9 +266,6 @@ class _GroupComputation:
     n_star: float
     n_nonzero: int
     structurally_underpowered: bool
-    mean_diff_adjusted: float
-    variance_explained_frac: float
-    adjustment_note: str
     sensitivity: dict[float, str]
 
 
@@ -293,9 +287,6 @@ def _no_test_computation(
         n_star=float("nan"),
         n_nonzero=0,
         structurally_underpowered=False,
-        mean_diff_adjusted=float("nan"),
-        variance_explained_frac=float("nan"),
-        adjustment_note="NO-TEST group (n < n_min)",
         sensitivity={delta: NO_TEST for delta in delta_sensitivity},
     )
 
@@ -303,7 +294,6 @@ def _no_test_computation(
 def _compute_group(
     group: str,
     d: np.ndarray,
-    covariates: Optional[pd.DataFrame],
     config: GateConfig,
     m: int,
     seed_seq: np.random.SeedSequence,
@@ -343,16 +333,6 @@ def _compute_group(
         underpowered_mde_factor=config.underpowered_mde_factor,
     )
 
-    if covariates is not None:
-        adj = gate_adjust.covariate_adjusted_estimate(d, covariates)
-        mean_diff_adjusted = adj.mean_diff_adjusted
-        variance_explained_frac = adj.variance_explained_frac
-        adjustment_note = adj.reason
-    else:
-        mean_diff_adjusted = float("nan")
-        variance_explained_frac = float("nan")
-        adjustment_note = "no covariates_df supplied"
-
     return _GroupComputation(
         group=group,
         n=n,
@@ -366,9 +346,6 @@ def _compute_group(
         n_star=power_result.n_star,
         n_nonzero=power_result.n_nonzero,
         structurally_underpowered=power_result.structurally_underpowered,
-        mean_diff_adjusted=mean_diff_adjusted,
-        variance_explained_frac=variance_explained_frac,
-        adjustment_note=adjustment_note,
         sensitivity=sensitivity,
     )
 
@@ -399,7 +376,6 @@ def run_gate(
     control_df: pd.DataFrame,
     treatment_df: pd.DataFrame,
     config: GateConfig,
-    covariates_df: Optional[pd.DataFrame] = None,
     rng_seed: int = 0,
 ) -> GateResult:
     """Run the full Section 6.2-6.5 pipeline. Every one of the 12 fixed
@@ -414,28 +390,6 @@ def run_gate(
     """
     diffs = compute_paired_diffs(control_df, treatment_df)
 
-    covariates_by_id = None
-    if covariates_df is not None:
-        missing_cov_cols = [
-            c for c in _REQUIRED_COVARIATE_COLUMNS if c not in covariates_df.columns
-        ]
-        if missing_cov_cols:
-            raise ValueError(f"covariates_df is missing required column(s): {missing_cov_cols}")
-        cov_dups = (
-            covariates_df.loc[covariates_df["scenario_id"].duplicated(), "scenario_id"]
-            .unique()
-            .tolist()
-        )
-        if cov_dups:
-            raise ValueError(f"covariates_df has duplicate scenario_id value(s): {sorted(cov_dups)[:10]}")
-        missing_ids = set(diffs["scenario_id"]) - set(covariates_df["scenario_id"])
-        if missing_ids:
-            raise ValueError(
-                f"covariates_df is missing {len(missing_ids)} scenario_id(s) present in "
-                f"the paired-diff data, e.g. {sorted(missing_ids)[:5]}"
-            )
-        covariates_by_id = covariates_df.set_index("scenario_id")
-
     scenario_clusters = dict(zip(diffs["scenario_id"], diffs["cluster"]))
     group_ids = buckets.group_scenario_ids(scenario_clusters)
 
@@ -448,13 +402,7 @@ def run_gate(
         sub = diffs[diffs["scenario_id"].isin(ids)]
         d = sub["d"].to_numpy(dtype=float)
 
-        cov_sub = None
-        if covariates_by_id is not None:
-            cov_sub = covariates_by_id.reindex(sub["scenario_id"])
-
-        computations.append(
-            _compute_group(group, d, cov_sub, config, m, group_seed_seqs[i])
-        )
+        computations.append(_compute_group(group, d, config, m, group_seed_seqs[i]))
 
     all_deltas = list(config.delta_sensitivity)
     rows = []
@@ -472,9 +420,6 @@ def run_gate(
             "n_star": c.n_star,
             "n_nonzero": c.n_nonzero,
             "structurally_underpowered": c.structurally_underpowered,
-            "mean_diff_adjusted": c.mean_diff_adjusted,
-            "variance_explained_frac": c.variance_explained_frac,
-            "adjustment_note": c.adjustment_note,
         }
         for delta in all_deltas:
             row[sensitivity_col(delta)] = c.sensitivity[delta]

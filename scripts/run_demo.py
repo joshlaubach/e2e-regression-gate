@@ -173,8 +173,7 @@ def main() -> None:
         shutil.rmtree(SCRATCH_ROOT)
 
     rng = np.random.default_rng(SEED)
-    index_df = synthetic.generate_synthetic_cache(CACHE_ROOT, seed=SEED, counts=CLUSTER_COUNTS)
-    covariates_df = index_df[["scenario_id", "ego_speed_mps", "routing_command"]]
+    synthetic.generate_synthetic_cache(CACHE_ROOT, seed=SEED, counts=CLUSTER_COUNTS)
 
     champion_rows = _build_predictions(CACHE_ROOT, CHAMPION_ID, rng, seed=0)
 
@@ -221,17 +220,8 @@ def main() -> None:
 
     config = load_gate_config(REPO_ROOT / "configs" / "gate.yaml")
 
-    # Both gate runs get the same speed/routing covariates (PLAN.md
-    # Section 6.3) as the real make gate/report path does, so the demo's
-    # "unadjusted vs. covariate-adjusted comparison" section actually
-    # demonstrates real adjusted numbers rather than always reading "no
-    # covariates_df supplied".
-    aa_result = decisions.run_gate(
-        control_df, placebo_df, config, covariates_df=covariates_df, rng_seed=SEED
-    )
-    real_result = decisions.run_gate(
-        control_df, treatment_df, config, covariates_df=covariates_df, rng_seed=SEED
-    )
+    aa_result = decisions.run_gate(control_df, placebo_df, config, rng_seed=SEED)
+    real_result = decisions.run_gate(control_df, treatment_df, config, rng_seed=SEED)
 
     aa_ctx = ReportContext(
         gate_result=aa_result,

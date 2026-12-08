@@ -79,6 +79,89 @@ class ReportContext:
 
 
 # ---------------------------------------------------------------------------
+# Prose shared by the markdown and HTML renderers. A `{flag}` placeholder takes
+# each format's own inline-code markup; `{delta}`, `{n_discordant}` and `{p}` are
+# filled in by the caller. One copy here keeps the two documents from drifting.
+# ---------------------------------------------------------------------------
+
+_FLAG_MD = "`failure_flag=True`"
+_FLAG_HTML = "<code>failure_flag=True</code>"
+
+_FOREST_CAPTION = (
+    "Each line spans a group's simultaneous confidence interval for the mean paired RFS difference "
+    "(candidate minus champion); the dot is the point estimate. The dashed line at 0 marks no effect; "
+    "the dotted line at -{delta:.2f} marks the non-inferiority margin. NO-TEST groups show an x marker "
+    "instead of an interval, since no test was run."
+)
+_DIST_CAPTION = (
+    "Overall (all scenarios) RFS distribution for both models: a histogram of the raw scores and a "
+    "boxplot of their spread, side by side."
+)
+_AA_INTRO = (
+    "An A/A placebo run compares the champion model against a second copy of itself (same weights, a "
+    "different run-level seed) instead of a real candidate. Because both arms are the same model, the "
+    "true effect is zero by construction in every group; this section checks that the gate's own "
+    "machinery reports that honestly, rather than manufacturing a false regression out of noise."
+)
+_FAILURE_MODE_INTRO = (
+    "A {flag} row means the model's raw output could not be parsed into a trajectory at all; it is "
+    "still scored (4.0, the score of a trajectory outside every rater's trust region), never dropped. "
+    "Differential failure rates between control and treatment are themselves a finding, not just an "
+    "implementation detail."
+)
+_RELIABILITY_INTRO = (
+    "A {flag} prediction is scored 4.0 rather than dropped (4.0 is the score of a trajectory outside "
+    "every rater's trust region; a valid but poor trajectory can score lower), so a candidate that "
+    "simply fails to produce a parseable trajectory more often will pull the mean RFS down even if its "
+    "trajectory quality, on the scenarios it does parse, is no different from the champion's. This "
+    "section separates the two questions: is the regression about driving quality, or about whether "
+    "the model produces usable output at all? Because it restricts to scenarios both models actually "
+    "parsed, it is descriptive, not a verdict; it decides nothing and is not part of the per-group "
+    "table above."
+)
+_RELIABILITY_COIN_FLIP = (
+    "Of the {n_discordant} scenarios where exactly one model failed to parse, counting how often each "
+    "model was the one that failed gives an exact test against a fair coin: p = {p}. If quantization "
+    "had no effect on reliability, which model happens to fail on a given scenario should look like a "
+    "coin flip; this checks whether it does."
+)
+_RELIABILITY_GAP = (
+    "Most of the gap between the two mean-difference numbers above comes from the scenarios where only "
+    "one model produced parseable output (scenarios where both failed contribute zero). If the "
+    "restricted mean is close to zero while the overall mean is not, most of the regression comes from "
+    "parse failures. The restricted mean is descriptive only: which scenarios both models parse "
+    "depends on the models, so it is not an unbiased estimate of either model's trajectory quality."
+)
+_POWER_CAVEAT = (
+    "Every tested group's confidence interval is only as fine-grained as its sample size allows. The "
+    "minimum detectable effect (MDE) below is the smallest true difference, in either direction, that "
+    "the group's Bonferroni-level interval would separate from zero 80% of the time at its actual "
+    "sample size. It is a planning estimate from a standard power formula: it uses the observed spread "
+    "of the group's paired differences and ignores the PASS floor. A group whose MDE is much larger "
+    "than the non-inferiority margin (delta={delta:.2f}) is unlikely to reach PASS even when the two "
+    "models are equally good, and only a regression well beyond the margin would show up as FAIL; an "
+    "INCONCLUSIVE verdict there reflects too little data, not evidence either way. The \"nonzero "
+    "differences\" column shows how many of the group's paired differences are not exactly tied at "
+    "zero; a group with very few can be structurally unable to reject at any effect size, which the "
+    "MDE alone would otherwise read as merely \"large\". That flag describes the sign-flip "
+    "permutation diagnostic, not the verdict: the verdict comes from the confidence interval, so it "
+    "is not a statement that the verdict cannot be FAIL."
+)
+_DELTA_SENSITIVITY_INTRO = (
+    "How each group's verdict would change if the non-inferiority margin were tightened or loosened, "
+    "holding the confidence interval fixed."
+)
+_NO_UNDERPOWERED = (
+    "No group in this run is structurally underpowered at the current non-inferiority margin "
+    "(delta={delta:.2f}): every tested group's MDE is within a reasonable factor of the margin itself."
+)
+_N_STAR_BULLET = (
+    "would need {n_star} scenarios of this type for 80% power at a {delta:.2f}-point difference; only "
+    "{n} are available in this run."
+)
+
+
+# ---------------------------------------------------------------------------
 # Small formatting helpers shared by both renderers
 # ---------------------------------------------------------------------------
 
@@ -93,16 +176,6 @@ def _fnum(x, nd: int = 3) -> str:
     if math.isinf(x):
         return "inf" if x > 0 else "-inf"
     return f"{x:.{nd}f}"
-
-
-def _fpct(x, nd: int = 1) -> str:
-    try:
-        x = float(x)
-    except (TypeError, ValueError):
-        return "NA"
-    if math.isnan(x):
-        return "NA"
-    return f"{x * 100:.{nd}f}%"
 
 
 def _text_or_dash(value) -> str:
@@ -221,21 +294,6 @@ def _md_delta_sensitivity_table(table_df: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def _md_adjustment_table(table_df: pd.DataFrame) -> str:
-    tested = table_df[table_df["verdict"] != decisions.NO_TEST]
-    if tested.empty:
-        return "No group in this run had enough data to test; there is nothing to compare."
-    lines = ["| Group | Variance explained | Note |", "|---|---|---|"]
-    for _, row in tested.iterrows():
-        var_explained = (
-            _fpct(row["variance_explained_frac"])
-            if pd.notna(row["variance_explained_frac"])
-            else "not available"
-        )
-        lines.append(f"| {row['group']} | {var_explained} | {_text_or_dash(row['adjustment_note'])} |")
-    return "\n".join(lines)
-
-
 def _md_failure_table(rows: list[tuple[str, int, int, float]]) -> str:
     lines = ["| Model | n scenarios | n parse failures | Failure rate |", "|---|---|---|---|"]
     for model_id, n, n_fail, rate in rows:
@@ -247,16 +305,7 @@ def _md_failure_table(rows: list[tuple[str, int, int, float]]) -> str:
 def _md_reliability_section(ctx: ReportContext) -> str:
     ft = decisions.failure_transition_summary(ctx.control_df, ctx.treatment_df)
     lines = [
-        "A `failure_flag=True` prediction is scored at the RFS floor rather "
-        "than dropped, so a candidate that simply fails to produce a "
-        "parseable trajectory more often will pull the mean RFS down even if "
-        "its trajectory quality, on the scenarios it does parse, is no "
-        "different from the champion's. This section separates the two "
-        "questions: is the regression about driving quality, or about "
-        "whether the model produces usable output at all? Because it "
-        "restricts to scenarios both models actually parsed, it is "
-        "descriptive, not a verdict; it decides nothing and is not part "
-        "of the per-group table above.",
+        _RELIABILITY_INTRO.format(flag=_FLAG_MD),
         "",
         "| Outcome | Count |",
         "|---|---|",
@@ -268,16 +317,8 @@ def _md_reliability_section(ctx: ReportContext) -> str:
         f"- Mean paired difference, all scenarios: {_fnum(ft.overall_mean_d)} RFS points.",
         f"- Mean paired difference, restricted to scenarios both models parsed: "
         f"{_fnum(ft.mean_d_both_parsed)} RFS points.",
-        f"- Of the {ft.n_discordant} scenarios where exactly one model failed to "
-        "parse, counting how often each model was the one that failed gives an "
-        f"exact test against a fair coin: p = {_fnum(ft.binom_p, 4)}. If quantization "
-        "had no effect on reliability, which model happens to fail on a given "
-        "scenario should look like a coin flip; this checks whether it does.",
-        "- The gap between the two mean-difference numbers above is attributable "
-        "to the scenarios where only one model produced parseable output. If the "
-        "restricted mean is close to zero while the overall mean is not, the "
-        "regression this gate flagged is a reliability issue (the candidate "
-        "failing to respond) more than a driving-quality one.",
+        "- " + _RELIABILITY_COIN_FLIP.format(n_discordant=ft.n_discordant, p=_fnum(ft.binom_p, 4)),
+        "- " + _RELIABILITY_GAP,
     ]
     return "\n".join(lines)
 
@@ -285,19 +326,7 @@ def _md_reliability_section(ctx: ReportContext) -> str:
 def _md_power_section(table_df: pd.DataFrame, delta: float) -> str:
     tested = table_df[table_df["verdict"] != decisions.NO_TEST]
     lines = [
-        "Every tested group's confidence interval is only as fine-grained as its "
-        "sample size allows. The minimum detectable effect (MDE) below is the "
-        "smallest true regression this test could reliably catch (80% power) at "
-        "that group's actual sample size, computed from a standard power formula; "
-        "a group whose MDE is much larger than the non-inferiority margin "
-        f"(delta={delta:.2f}) cannot rule a real regression in or out with "
-        "confidence yet, even where its current verdict reads PASS. The "
-        "'nonzero differences' column shows how many of the group's paired "
-        "differences are not exactly tied at zero; a group with very few can be "
-        "structurally unable to reject at any effect size, which the MDE alone "
-        "would otherwise read as merely 'large'. That flag describes the sign-flip "
-        "permutation diagnostic, not the verdict: the verdict comes from the "
-        "confidence interval, so it is not a statement that the verdict cannot be FAIL.",
+        _POWER_CAVEAT.format(delta=delta),
         "",
         "| Group | n | Nonzero differences | MDE | Structurally underpowered |",
         "|---|---|---|---|---|",
@@ -314,22 +343,15 @@ def _md_power_section(table_df: pd.DataFrame, delta: float) -> str:
 def _md_what_would_change(table_df: pd.DataFrame, delta: float) -> str:
     underpowered = table_df[table_df["structurally_underpowered"] == True]  # noqa: E712
     if underpowered.empty:
-        return (
-            "No group in this run is structurally underpowered at the current "
-            f"non-inferiority margin (delta={delta:.2f}): every tested group's MDE "
-            "is within a reasonable factor of the margin itself."
-        )
+        return _NO_UNDERPOWERED.format(delta=delta)
     lines = []
     for _, row in underpowered.iterrows():
         n_star = row["n_star"]
         n_star_str = (
             "an unbounded number of" if not math.isfinite(n_star) else f"roughly {int(round(n_star))}"
         )
-        lines.append(
-            f"- **{row['group']}** would need {n_star_str} scenarios of this type "
-            f"to reliably detect a {delta:.2f}-point regression; only "
-            f"{int(row['n'])} are available in this run."
-        )
+        bullet = _N_STAR_BULLET.format(n_star=n_star_str, delta=delta, n=int(row["n"]))
+        lines.append(f"- **{row['group']}** {bullet}")
     return "\n".join(lines)
 
 
@@ -342,12 +364,7 @@ def _md_aa_placebo_section(gate_result: decisions.GateResult) -> str:
     counts = table["verdict"].value_counts().to_dict()
     counts_str = ", ".join(f"{k}={v}" for k, v in counts.items())
     lines = [
-        "An A/A placebo run compares the champion model against a second copy of "
-        "itself (same weights, a different run-level seed) instead of a real "
-        "candidate. Because both arms are the same model, the true effect is zero "
-        "by construction in every group; this section checks that the gate's "
-        "own machinery reports that honestly, rather than manufacturing a false "
-        "regression out of noise.",
+        _AA_INTRO,
         "",
         f"- Largest observed absolute mean difference across tested groups: {_fnum(max_abs_mean)} RFS points.",
         f"- Widest confidence interval across tested groups: {_fnum(max_ci_width)} RFS points.",
@@ -384,18 +401,13 @@ def _render_markdown(ctx: ReportContext, forest_name: str, dist_name: str) -> st
         "",
         f"![Forest plot: per-group treatment effect]({forest_name})",
         "",
-        "Each line spans a group's simultaneous confidence interval for the mean "
-        "paired RFS difference (candidate minus champion); the dot is the point "
-        "estimate. The dashed line at 0 marks no effect; the dotted line at "
-        f"-{ctx.delta:.2f} marks the non-inferiority margin. NO-TEST groups show an "
-        "x marker instead of an interval, since no test was run.",
+        _FOREST_CAPTION.format(delta=ctx.delta),
         "",
         "## Score distribution shift",
         "",
         f"![Overall RFS distribution and spread, champion vs candidate]({dist_name})",
         "",
-        "Overall (all scenarios) RFS distribution for both models: a histogram of "
-        "the raw scores and a boxplot of their spread, side by side.",
+        _DIST_CAPTION,
     ]
 
     if ctx.is_placebo:
@@ -403,25 +415,9 @@ def _render_markdown(ctx: ReportContext, forest_name: str, dist_name: str) -> st
 
     parts += [
         "",
-        "## Regression adjustment",
-        "",
-        "The verdict above always comes from the primary (unadjusted) confidence "
-        "interval. The regression-adjusted estimate (PLAN.md Section 6.3: initial "
-        "ego speed and routing command as pre-treatment covariates) is a "
-        "robustness check reported alongside it, never blended into the verdict. "
-        "Because the covariates are centered within each group, the adjusted "
-        "point estimate is always identical to the plain mean difference above "
-        "by construction; the only new information here is how much of the "
-        "within-group variance the covariates explain.",
-        "",
-        _md_adjustment_table(table),
-        "",
         "## Failure-mode table",
         "",
-        "A `failure_flag=True` row means the model's raw output could not be "
-        "parsed into a trajectory at all; it is still scored (at the RFS floor), "
-        "never dropped. Differential failure rates between control and "
-        "treatment are themselves a finding, not just an implementation detail.",
+        _FAILURE_MODE_INTRO.format(flag=_FLAG_MD),
         "",
         _md_failure_table(_failure_mode_rows(ctx)),
     ]
@@ -438,8 +434,7 @@ def _render_markdown(ctx: ReportContext, forest_name: str, dist_name: str) -> st
         "",
         "## Delta-sensitivity",
         "",
-        "How each group's verdict would change if the non-inferiority margin "
-        "were tightened or loosened, holding the confidence interval fixed.",
+        _DELTA_SENSITIVITY_INTRO,
         "",
         _md_delta_sensitivity_table(table),
         "",
@@ -539,27 +534,6 @@ def _html_delta_sensitivity_table(table_df: pd.DataFrame) -> str:
     )
 
 
-def _html_adjustment_table(table_df: pd.DataFrame) -> str:
-    tested = table_df[table_df["verdict"] != decisions.NO_TEST]
-    if tested.empty:
-        return "<p>No group in this run had enough data to test; there is nothing to compare.</p>"
-    rows_html = []
-    for _, row in tested.iterrows():
-        var_explained = (
-            _fpct(row["variance_explained_frac"])
-            if pd.notna(row["variance_explained_frac"])
-            else "not available"
-        )
-        rows_html.append(
-            f"<tr><td>{html.escape(str(row['group']))}</td><td>{var_explained}</td>"
-            f"<td>{html.escape(_text_or_dash(row['adjustment_note']))}</td></tr>"
-        )
-    return (
-        '<table class="report-table"><thead><tr><th>Group</th><th>Variance explained</th>'
-        f"<th>Note</th></tr></thead><tbody>{''.join(rows_html)}</tbody></table>"
-    )
-
-
 def _html_failure_table(rows: list[tuple[str, int, int, float]]) -> str:
     rows_html = []
     for model_id, n, n_fail, rate in rows:
@@ -574,15 +548,7 @@ def _html_failure_table(rows: list[tuple[str, int, int, float]]) -> str:
 def _html_reliability_section(ctx: ReportContext) -> str:
     ft = decisions.failure_transition_summary(ctx.control_df, ctx.treatment_df)
     return (
-        '<div class="reliability-box"><p>A <code>failure_flag=True</code> prediction is '
-        "scored at the RFS floor rather than dropped, so a candidate that simply fails "
-        "to produce a parseable trajectory more often will pull the mean RFS down even "
-        "if its trajectory quality, on the scenarios it does parse, is no different "
-        "from the champion's. This section separates the two questions: is the "
-        "regression about driving quality, or about whether the model produces usable "
-        "output at all? Because it restricts to scenarios both models actually parsed, "
-        "it is descriptive, not a verdict; it decides nothing and is not part of the "
-        "per-group table above.</p>"
+        f'<div class="reliability-box"><p>{_RELIABILITY_INTRO.format(flag=_FLAG_HTML)}</p>'
         '<table class="report-table"><thead><tr><th>Outcome</th><th>Count</th></tr></thead><tbody>'
         f"<tr><td>Both models parsed</td><td>{ft.both_parsed}</td></tr>"
         f"<tr><td>Only {html.escape(ctx.control_model_id)} (control) failed to parse</td>"
@@ -594,16 +560,8 @@ def _html_reliability_section(ctx: ReportContext) -> str:
         f"<ul><li>Mean paired difference, all scenarios: {_fnum(ft.overall_mean_d)} RFS points.</li>"
         f"<li>Mean paired difference, restricted to scenarios both models parsed: "
         f"{_fnum(ft.mean_d_both_parsed)} RFS points.</li>"
-        f"<li>Of the {ft.n_discordant} scenarios where exactly one model failed to parse, "
-        "counting how often each model was the one that failed gives an exact test "
-        f"against a fair coin: p = {_fnum(ft.binom_p, 4)}. If quantization had no effect "
-        "on reliability, which model happens to fail on a given scenario should look "
-        "like a coin flip; this checks whether it does.</li>"
-        "<li>The gap between the two mean-difference numbers above is attributable to "
-        "the scenarios where only one model produced parseable output. If the "
-        "restricted mean is close to zero while the overall mean is not, the "
-        "regression this gate flagged is a reliability issue (the candidate failing "
-        "to respond) more than a driving-quality one.</li></ul></div>"
+        "<li>" + _RELIABILITY_COIN_FLIP.format(n_discordant=ft.n_discordant, p=_fnum(ft.binom_p, 4)) + "</li>"
+        f"<li>{_RELIABILITY_GAP}</li></ul></div>"
     )
 
 
@@ -626,22 +584,15 @@ def _html_power_table(table_df: pd.DataFrame) -> str:
 def _html_what_would_change(table_df: pd.DataFrame, delta: float) -> str:
     underpowered = table_df[table_df["structurally_underpowered"] == True]  # noqa: E712
     if underpowered.empty:
-        return (
-            "<p>No group in this run is structurally underpowered at the current "
-            f"non-inferiority margin (delta={delta:.2f}): every tested group's MDE is "
-            "within a reasonable factor of the margin itself.</p>"
-        )
+        return f"<p>{_NO_UNDERPOWERED.format(delta=delta)}</p>"
     items = []
     for _, row in underpowered.iterrows():
         n_star = row["n_star"]
         n_star_str = (
             "an unbounded number of" if not math.isfinite(n_star) else f"roughly {int(round(n_star))}"
         )
-        items.append(
-            f"<li><b>{html.escape(str(row['group']))}</b> would need {n_star_str} scenarios "
-            f"of this type to reliably detect a {delta:.2f}-point regression; only "
-            f"{int(row['n'])} are available in this run.</li>"
-        )
+        bullet = _N_STAR_BULLET.format(n_star=n_star_str, delta=delta, n=int(row["n"]))
+        items.append(f"<li><b>{html.escape(str(row['group']))}</b> {bullet}</li>")
     return "<ul>" + "".join(items) + "</ul>"
 
 
@@ -659,12 +610,7 @@ def _html_aa_placebo_section(gate_result: decisions.GateResult) -> str:
         else "none, as expected."
     )
     return (
-        '<div class="aa-box"><p>An A/A placebo run compares the champion model '
-        "against a second copy of itself (same weights, a different run-level "
-        "seed) instead of a real candidate. Because both arms are the same "
-        "model, the true effect is zero by construction in every group; this "
-        "section checks that the gate's own machinery reports that honestly, "
-        "rather than manufacturing a false regression out of noise.</p>"
+        f'<div class="aa-box"><p>{_AA_INTRO}</p>'
         f"<ul><li>Largest observed absolute mean difference across tested groups: {_fnum(max_abs_mean)} RFS points.</li>"
         f"<li>Widest confidence interval across tested groups: {_fnum(max_ci_width)} RFS points.</li>"
         f"<li>Verdict counts: {html.escape(counts_str)}</li>"
@@ -712,51 +658,26 @@ Non-inferiority margin (delta): {ctx.delta:.2f} RFS points.</p>
 
 <h2>Forest plot</h2>
 <img class="report-plot" src="{_png_data_uri(forest_path)}" alt="Forest plot: per-group treatment effect">
-<p class="caption">Each line spans a group's simultaneous confidence interval for the mean paired
-RFS difference (candidate minus champion); the dot is the point estimate. The dashed line at 0
-marks no effect; the dotted line at -{ctx.delta:.2f} marks the non-inferiority margin. NO-TEST
-groups show an x marker instead of an interval, since no test was run.</p>
+<p class="caption">{_FOREST_CAPTION.format(delta=ctx.delta)}</p>
 
 <h2>Score distribution shift</h2>
 <img class="report-plot" src="{_png_data_uri(dist_path)}" alt="Overall RFS distribution and spread, champion vs candidate">
-<p class="caption">Overall (all scenarios) RFS distribution for both models: a histogram of the
-raw scores and a boxplot of their spread, side by side.</p>
+<p class="caption">{_DIST_CAPTION}</p>
 
 {aa_section}
 
-<h2>Regression adjustment</h2>
-<p>The verdict above always comes from the primary (unadjusted) confidence interval. The
-regression-adjusted estimate (PLAN.md Section 6.3: initial ego speed and routing command as
-pre-treatment covariates) is a robustness check reported alongside it, never blended into the
-verdict. Because the covariates are centered within each group, the adjusted point estimate is
-always identical to the plain mean difference above by construction; the only new information
-here is how much of the within-group variance the covariates explain.</p>
-{_html_adjustment_table(table)}
-
 <h2>Failure-mode table</h2>
-<p>A <code>failure_flag=True</code> row means the model's raw output could not be parsed into a
-trajectory at all; it is still scored (at the RFS floor), never dropped. Differential failure
-rates between control and treatment are themselves a finding, not just an implementation detail.</p>
+<p>{_FAILURE_MODE_INTRO.format(flag=_FLAG_HTML)}</p>
 {_html_failure_table(_failure_mode_rows(ctx))}
 
 {reliability_section}
 
 <h2>Delta-sensitivity</h2>
-<p>How each group's verdict would change if the non-inferiority margin were tightened or
-loosened, holding the confidence interval fixed.</p>
+<p>{_DELTA_SENSITIVITY_INTRO}</p>
 {_html_delta_sensitivity_table(table)}
 
 <h2>Power caveats</h2>
-<p>Every tested group's confidence interval is only as fine-grained as its sample size allows.
-The minimum detectable effect (MDE) below is the smallest true regression this test could
-reliably catch (80% power) at that group's actual sample size, computed from a standard power
-formula; a group whose MDE is much larger than the non-inferiority margin (delta={ctx.delta:.2f})
-cannot rule a real regression in or out with confidence yet, even where its current verdict reads
-PASS. The "nonzero differences" column shows how many of the group's paired differences are not
-exactly tied at zero; a group with very few can be structurally unable to reject at any effect
-size, which the MDE alone would otherwise read as merely "large". That flag describes the
-sign-flip permutation diagnostic, not the verdict: the verdict comes from the confidence
-interval, so it is not a statement that the verdict cannot be FAIL.</p>
+<p>{_POWER_CAVEAT.format(delta=ctx.delta)}</p>
 {_html_power_table(table)}
 
 <h2>What would change this verdict</h2>

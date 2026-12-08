@@ -22,9 +22,10 @@ from nbclient import NotebookClient
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = REPO_ROOT / "notebooks" / "01_data_audit.ipynb"
+RESULTS_NOTEBOOK = REPO_ROOT / "notebooks" / "02_results_and_decision.ipynb"
 FINDINGS = REPO_ROOT / "docs" / "data_audit_findings.md"
 PLOTS = REPO_ROOT / "src" / "e2egate" / "audit" / "plots.py"
-PUBLIC_TEXT_DIRS = ("docs", "plans")
+PUBLIC_TEXT_DIRS = ("docs", "archive")
 FRAME_LOADERS = ("frame_path", "frame_grid", "surround_view", "load_gray", "read_scenario")
 
 _SYNTHETIC_ID = re.compile(r"synthetic-[a-z0-9_]+-\d{4}")
@@ -197,6 +198,32 @@ def test_only_frames_tagged_cells_draw_images():
             assert "frames" in cell.metadata.get("tags", []), cell.source[:80]
 
 
+SCENARIO_LEVEL_PLOTS = ("birds_eye", "future_paths_plot", "examples_plot")
+STRIPPED_TAGS = ("frames", "scenario-level")
+
+
+@pytest.mark.parametrize("path", [NOTEBOOK, RESULTS_NOTEBOOK], ids=lambda p: p.name)
+def test_committed_stripped_cells_have_no_outputs(path):
+    """Cells tagged `frames` or `scenario-level` are stripped by the pre-commit hook; none may carry outputs."""
+    nb = nbformat.read(path, as_version=4)
+    tagged = [c for c in nb.cells if set(c.metadata.get("tags", [])) & set(STRIPPED_TAGS)]
+    assert tagged, "expected at least one stripped-tag cell"
+    assert all(not c.outputs and c.execution_count is None for c in tagged)
+
+
+@pytest.mark.parametrize("path", [NOTEBOOK, RESULTS_NOTEBOOK], ids=lambda p: p.name)
+def test_cells_drawing_scenario_level_figures_carry_the_scenario_level_tag(path):
+    nb = nbformat.read(path, as_version=4)
+    for cell in nb.cells:
+        if cell.cell_type == "code" and any(re.search(rf"plots\.{n}\(", cell.source) for n in SCENARIO_LEVEL_PLOTS):
+            assert "scenario-level" in cell.metadata.get("tags", []), cell.source[:80]
+
+
+def test_results_notebook_has_no_committed_jpeg_output():
+    nb = nbformat.read(RESULTS_NOTEBOOK, as_version=4)
+    assert not [c.source[:60] for c in nb.cells if c.cell_type == "code" and "image/jpeg" in _image_outputs(c)]
+
+
 def test_notebook_does_not_edit_sys_path():
     assert not any("sys.path" in c.source for c in _committed_nb().cells if c.cell_type == "code")
 
@@ -252,9 +279,9 @@ def _public_text_files() -> list[Path]:
     return sorted(p for d in PUBLIC_TEXT_DIRS for p in (REPO_ROOT / d).rglob("*.md"))
 
 
-def test_docs_and_plans_hold_no_ids_or_local_paths():
+def test_docs_and_archive_hold_no_ids_or_local_paths():
     files = _public_text_files()
-    assert files, "expected markdown under docs/ and plans/"
+    assert files, "expected markdown under docs/ and archive/"
     for path in files:
         text = path.read_text(encoding="utf-8")
         assert not _REAL_SCENARIO_ID.search(text), path.name

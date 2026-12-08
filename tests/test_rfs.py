@@ -6,6 +6,9 @@ cases use the seeded synthetic generator or hand-built fixtures."""
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 import pytest
 
 from e2egate.data import cache, synthetic
@@ -21,6 +24,10 @@ from e2egate.eval import rfs, rfs_official
 from e2egate.models import schema
 
 TOLERANCE = 1e-6
+REPO_ROOT = Path(__file__).resolve().parents[1]
+VENDORED_SCORER = REPO_ROOT / "src" / "e2egate" / "eval" / "_vendor" / "rater_feedback_utils.py"
+# sha256 of the vendored scorer as committed in f72f15c (2026-07-09), line endings normalized to LF.
+VENDORED_SCORER_SHA256 = "d03526cd7dc9e5cabf1c9a24f9e26e0f31d5600b018eea2ebd62ace9e8fef23c"
 
 _OFFSETS = tuple(round(0.25 * k, 2) for k in range(1, 21))
 
@@ -266,3 +273,11 @@ def test_score_rejects_too_short_rater_trajectory():
     raters = (RaterTrajectory(score=9.0, waypoints=_straight(1.0)[:10]),)
     with pytest.raises(rfs.RfsInputError):
         rfs.score(_straight(1.0), raters, 5.0)
+
+
+def test_vendored_scorer_is_byte_identical_to_the_pinned_copy():
+    """Pins the vendored scorer (fetched 2026-07-05; its header says it is unmodified below the
+    header) to the hash of the copy first committed: any edit, committed or not, fails here. It
+    does not by itself prove equality with upstream."""
+    working_lf = VENDORED_SCORER.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(working_lf).hexdigest() == VENDORED_SCORER_SHA256

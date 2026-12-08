@@ -12,17 +12,21 @@ Two runtime notes that shape how these tests are written:
   those, `_fast_config()` shrinks bootstrap_resamples/permutation_mc_draws
   well below configs/gate.yaml's production values (10000/20000), which
   is necessary to keep the suite's runtime in the tens-of-seconds range
-  rather than many minutes; it does not change the thing being measured
-  (the verdict, which depends only on the CI and the permutation test).
-  Power/MDE is closed-form arithmetic (PLAN.md D16), so it no longer
-  needs a similar escape hatch. The golden end-to-end test (category 9)
-  is the one place the real configs/gate.yaml is exercised as-is.
+  rather than many minutes. It is not free: fewer resamples make the
+  interval endpoints noisier and raise the false-PASS rate somewhat (a
+  2026-12-07 re-estimate at n=120 gave 0.50% with 1,000 resamples against
+  0.28% with 10,000), so rates measured here overstate the production
+  gate's. Power/MDE is closed-form arithmetic (PLAN.md D16), so it needs
+  no similar escape hatch. The golden end-to-end test (category 9) loads
+  configs/gate.yaml but not as-is: `_load_config` sets n_pass_min=0 (the
+  PASS floor off) so small frozen groups can still PASS.
 - Monte Carlo checks (calibration, coverage, placebo jitter) assert
   against a binomial-normal tolerance band around the target rate, or
   against a floor well below the honestly-measured coverage (see
-  category 2), rather than a bare "<=" against the nominal value, so
-  they do not flake under ordinary sampling noise and do not pretend a
-  known, reported small-sample shortfall does not exist.
+  category 2), rather than a bare "<=" against the nominal value. The
+  bands reflect Monte Carlo sampling error, not floating-point
+  tolerance. The coverage floors only catch gross breakage; they are not
+  a calibration claim.
 """
 
 from __future__ import annotations
@@ -38,7 +42,6 @@ from scipy import stats as sp_stats
 
 from e2egate.data import taxonomy
 from e2egate.eval import buckets, scoring
-from e2egate.gate import adjust as gate_adjust
 from e2egate.gate import config as gate_config
 from e2egate.gate import decisions
 from e2egate.gate import power as gate_power
@@ -154,76 +157,9 @@ def _binomial_margin(p: float, n_reps: int, z: float = 2.5) -> float:
 # ---------------------------------------------------------------------------
 
 
-def test_type1_calibration_family_wise_fail_rate_within_alpha():
-    """Both arms drawn i.i.d. from the same RFS-like distribution: the
-    true effect is exactly 0 in every group by construction (the
-    difference of two i.i.d. draws is symmetric around 0). Bonferroni
-    guarantees the *family-wise* probability of any FAIL across the 12
-    groups is <= alpha under this null; check that empirically."""
-    cfg = _fast_config()
-    rng = np.random.default_rng(20260701)
-    counts = {c: 18 for c in taxonomy.CLUSTERS}
-    sids, cl = _cluster_assignment(counts)
-    n_reps = 300
-
-    any_fail = 0
-    for rep in range(n_reps):
-        rfs_control = _rfs_like(rng, len(sids))
-        rfs_treatment = _rfs_like(rng, len(sids))
-        control_df = _scored_df(sids, "champ", cl, rfs_control)
-        treatment_df = _scored_df(sids, "cand", cl, rfs_treatment)
-        result = decisions.run_gate(control_df, treatment_df, cfg, rng_seed=rep)
-        if (result.table["verdict"] == decisions.FAIL).any():
-            any_fail += 1
-
-    fwer_hat = any_fail / n_reps
-    margin = _binomial_margin(cfg.alpha, n_reps)
-    assert fwer_hat <= cfg.alpha + margin, (
-        f"empirical family-wise FAIL rate {fwer_hat:.4f} exceeds alpha "
-        f"{cfg.alpha} + Monte Carlo margin {margin:.4f} over {n_reps} null-world replicates"
-    )
-
-
-def test_type1_calibration_boundary_null_fail_side_only():
-    """Boundary-null variant: the true mean sits exactly at the
-    non-inferiority margin (-delta), not at 0. This is the case where
-    the decision rule is most sensitive, and where percentile-bootstrap
-    undercoverage (category 2) could plausibly show up as an inflated
-    FAIL rate. Only the FAIL side is asserted against a calibration
-    target: the PASS side is knowingly optimistic for small, skewed
-    buckets (the write-up says so honestly), so it is recorded, not
-    asserted, here."""
-    cfg = _fast_config()
-    rng = np.random.default_rng(20260702)
-    counts = {c: 18 for c in taxonomy.CLUSTERS}
-    sids, cl = _cluster_assignment(counts)
-    n_reps = 300
-    delta = cfg.delta_rfs
-
-    any_fail = 0
-    any_pass = 0
-    for rep in range(n_reps):
-        rfs_control = _rfs_like(rng, len(sids))
-        shift = _bounded_lumpy_sample(rng, len(sids), lo=-0.05, hi=0.05, edge_prob=0.15)
-        rfs_treatment = np.clip(rfs_control - delta + shift, 4.0, 10.0)
-        control_df = _scored_df(sids, "champ", cl, rfs_control)
-        treatment_df = _scored_df(sids, "cand", cl, rfs_treatment)
-        result = decisions.run_gate(control_df, treatment_df, cfg, rng_seed=rep)
-        if (result.table["verdict"] == decisions.FAIL).any():
-            any_fail += 1
-        if (result.table["verdict"] == decisions.PASS).any():
-            any_pass += 1
-
-    fwer_hat = any_fail / n_reps
-    margin = _binomial_margin(cfg.alpha, n_reps)
-    assert fwer_hat <= cfg.alpha + margin, (
-        f"boundary-null (true mean == -delta) empirical family-wise FAIL rate "
-        f"{fwer_hat:.4f} exceeds alpha {cfg.alpha} + margin {margin:.4f} over "
-        f"{n_reps} replicates. At the margin itself, a FAIL is a false alarm"
-    )
-    # Recorded, not asserted: PASS-side behavior at the exact boundary is
-    # not part of the calibration contract (see docstring).
-    _ = fwer_hat, any_pass
+# The two tests that used to sit here (an iid mean-0 null, and a clipped "boundary" null
+# whose true mean was about -0.2085) could not fail; the margin-exact error rates are
+# checked in section 5b.
 
 
 # ---------------------------------------------------------------------------
@@ -249,6 +185,9 @@ _LEVEL_SEED_OFFSET = {"95pct": 0, "bonferroni": 5000}
 )
 @pytest.mark.parametrize("n", [5, 15, 120])
 def test_percentile_ci_coverage_floor(n, level_name, confidence_level, floor_table):
+    """The floors are gross-breakage thresholds, far below nominal Bonferroni-level coverage
+    (1 - 0.05/12 = 99.58%). They sit below the measured small-n coverage so Monte Carlo noise
+    cannot trip them; this is not a calibration claim."""
     rng = np.random.default_rng(3000 + n + _LEVEL_SEED_OFFSET[level_name])
     true_shift = -0.2
     n_reps = 1000
@@ -393,19 +332,24 @@ def test_decide_zone_is_stable_when_mean_sits_exactly_on_the_margin(sample_size,
 
 
 # ---------------------------------------------------------------------------
-# 5b. A PASS needs a minimum sample size (audit batch B)
-#
-# PASS is the safety claim ("provably no worse than -delta"). On realistic
-# paired differences (a mass at 0, a few +/-3 parse-failure transitions) with
-# the true mean exactly on the margin, a percentile bootstrap CI at the
-# Bonferroni level produces a false PASS far above its nominal 0.2% at small
-# n: about 29% at n=5, 15% at n=10, 9.5% at n=15, 3% at n=30, 0.8% at n=60 and
-# 0.6% at n=120 (40-seed averages; bootstrap-t, BCa and a Student-t interval
-# were compared and none controls it at small n either). The floor removes
-# the worst of it but not all: even at n=60 the rate is ~4x nominal. The gate
-# therefore refuses to PASS a group smaller than gate.yaml's n_pass_min; such
-# a group is INCONCLUSIVE. FAIL is unaffected: a false FAIL stays around
-# 0.3% (below 1%) at every n tried.
+# 5b. A PASS needs a minimum sample size (audit batch B, 2026-12-01). PASS is the
+# safety claim ("provably no worse than -delta"). On realistic paired differences
+# (a mass at 0, a few +/-3 parse-failure transitions; one hand-set design,
+# analysis.realistic_d) with the true mean exactly on the margin, a percentile
+# bootstrap CI at the Bonferroni level gives a false PASS far above its nominal
+# 0.21% per direction at small n. The first estimates (40-seed averages, computed
+# with fewer bootstrap resamples than the gate's 10,000; the exact number was not
+# recorded, and a re-estimate at 1,000 resamples roughly reproduces them) were
+# about 29% at n=5, 15% at n=10, 9.5% at n=15, 3% at n=30, 0.8% at n=60 and 0.6%
+# at n=120. A 2026-12-07 re-estimate at the gate's
+# 10,000 resamples gave 8.4% at n=15, 3.2% at n=30, 0.73% at n=60 and 0.28% at
+# n=120 (Monte Carlo SE about 0.36, 0.28, 0.08 and 0.07 points). Bootstrap-t, BCa
+# and Student-t intervals were also compared; none controls the rate at small n.
+# The floor removes most of the excess but not all of it (about 3.5x nominal at
+# n=60), so it does not establish nominal Type-I control. The gate therefore
+# refuses to PASS a group smaller than gate.yaml's n_pass_min; such a group is
+# INCONCLUSIVE. FAIL is unaffected: a false FAIL stays at about 0.3% or below at
+# every n tried.
 # ---------------------------------------------------------------------------
 
 
@@ -544,97 +488,6 @@ def test_boundary_error_rates_at_and_above_the_floor_are_bounded(n):
 def test_no_group_below_the_floor_can_false_pass_at_all():
     false_pass, _ = _boundary_error_rates(n=15, n_pass_min=60, reps=500, seed=12)
     assert false_pass == 0.0
-
-
-# ---------------------------------------------------------------------------
-# 6. Adjustment sanity
-# ---------------------------------------------------------------------------
-
-
-def test_adjustment_prognostic_covariate_point_estimate_equals_mean_exactly():
-    """Regression adjustment is fit on centered covariates, so its
-    intercept is algebraically identical to plain mean(d) for this exact
-    sample regardless of beta (adjust.py's module docstring has the
-    identity). This holds on a single sample, not just in expectation
-    across many, so one draw checks it exactly rather than needing many
-    replicates and a loose statistical tolerance."""
-    rng = np.random.default_rng(700)
-    n = 40
-    speed = rng.uniform(0.0, 20.0, n)
-    routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], n)
-    d = -0.15 + 0.08 * (speed - speed.mean()) + rng.normal(0.0, 0.15, n)
-    cov = pd.DataFrame({"scenario_id": [f"s{i}" for i in range(n)], "ego_speed_mps": speed, "routing_command": routing})
-    res = gate_adjust.covariate_adjusted_estimate(d, cov)
-    assert res.available, res.reason
-    assert res.mean_diff_adjusted == pytest.approx(np.mean(d), abs=1e-9)
-
-
-def test_adjustment_prognostic_covariate_explains_material_variance():
-    """With d genuinely correlated with speed, the covariates should
-    explain a material share of the within-group variance
-    (variance_explained_frac, an R-squared); repeated over many draws
-    since this is a statistical claim about predictive power, not an
-    algebraic identity."""
-    rng = np.random.default_rng(701)
-    n = 40
-    n_reps = 60
-    fracs = []
-    for _ in range(n_reps):
-        speed = rng.uniform(0.0, 20.0, n)
-        routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], n)
-        d = -0.15 + 0.08 * (speed - speed.mean()) + rng.normal(0.0, 0.15, n)
-        cov = pd.DataFrame(
-            {"scenario_id": [f"s{i}" for i in range(n)], "ego_speed_mps": speed, "routing_command": routing}
-        )
-        res = gate_adjust.covariate_adjusted_estimate(d, cov)
-        assert res.available, res.reason
-        fracs.append(res.variance_explained_frac)
-    assert np.mean(fracs) > 0.5, (
-        f"prognostic-covariate variance_explained_frac averaged {np.mean(fracs):.3f}, "
-        "expected a material share of variance explained when speed strongly predicts d"
-    )
-
-
-def test_adjustment_pure_noise_covariate_explains_little_variance():
-    """With d unrelated to speed/routing, the fitted R-squared should
-    stay low on average: an uninformative covariate should not be
-    reported as explaining variance it does not actually predict. Some
-    upward bias from fitting a few extra parameters at modest n is
-    expected (roughly p/(n-1) under a true null), which is why the
-    threshold below is not exactly 0."""
-    rng = np.random.default_rng(702)
-    n = 30
-    n_reps = 100
-    fracs = []
-    for _ in range(n_reps):
-        speed = rng.uniform(0.0, 20.0, n)
-        routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], n)
-        d = rng.normal(0.0, 0.2, n)  # unrelated to speed/routing by construction
-        cov = pd.DataFrame(
-            {"scenario_id": [f"s{i}" for i in range(n)], "ego_speed_mps": speed, "routing_command": routing}
-        )
-        res = gate_adjust.covariate_adjusted_estimate(d, cov)
-        assert res.available, res.reason
-        fracs.append(res.variance_explained_frac)
-    assert np.mean(fracs) < 0.25, (
-        f"pure-noise-covariate variance_explained_frac averaged {np.mean(fracs):.3f}, "
-        "expected this to stay low when speed/routing do not actually predict d"
-    )
-
-
-def test_adjustment_degenerate_covariates_reports_unavailable_not_crash():
-    d = np.array([0.1, -0.2, 0.05, 0.3, -0.1, 0.0])
-    cov = pd.DataFrame(
-        {
-            "scenario_id": [f"s{i}" for i in range(6)],
-            "ego_speed_mps": [5.0] * 6,
-            "routing_command": ["GO_STRAIGHT"] * 6,
-        }
-    )
-    res = gate_adjust.covariate_adjusted_estimate(d, cov)
-    assert res.available is False
-    assert math.isnan(res.mean_diff_adjusted)
-    assert res.reason  # a human-readable explanation, not silence
 
 
 # ---------------------------------------------------------------------------
@@ -1190,51 +1043,6 @@ def test_run_gate_rng_seed_determinism_end_to_end():
     result_a = decisions.run_gate(control_df, treatment_df, cfg, rng_seed=123)
     result_b = decisions.run_gate(control_df, treatment_df, cfg, rng_seed=123)
     pd.testing.assert_frame_equal(result_a.table, result_b.table)
-
-
-def test_run_gate_covariates_df_wiring_end_to_end():
-    """The orchestrator will pass covariates_df built from index.parquet
-    (scenario_id, ego_speed_mps, routing_command); confirm run_gate
-    threads it through to the adjustment columns without crashing, and
-    that groups too degenerate/thin to support adjustment come back
-    with NaN + an explanatory note (never a crash, never silence)."""
-    cfg = _load_config()
-    rng = np.random.default_rng(950)
-    counts = {c: 12 for c in taxonomy.CLUSTERS}
-    sids, cl = _cluster_assignment(counts)
-    rfs_control = _rfs_like(rng, len(sids))
-    rfs_treatment = np.clip(rfs_control + rng.normal(0.0, 0.2, len(sids)), 4.0, 10.0)
-    control_df = _scored_df(sids, "champ", cl, rfs_control)
-    treatment_df = _scored_df(sids, "cand", cl, rfs_treatment)
-
-    speed = rng.uniform(0.0, 20.0, len(sids))
-    routing = rng.choice(["GO_STRAIGHT", "GO_LEFT", "GO_RIGHT"], len(sids))
-    covariates_df = pd.DataFrame({"scenario_id": sids, "ego_speed_mps": speed, "routing_command": routing})
-
-    result = decisions.run_gate(control_df, treatment_df, cfg, covariates_df=covariates_df, rng_seed=1)
-
-    tested = result.table[result.table["verdict"] != decisions.NO_TEST]
-    for _, row in tested.iterrows():
-        if pd.isna(row["mean_diff_adjusted"]):
-            assert row["adjustment_note"], f"{row['group']}: unavailable adjustment with no reason"
-        else:
-            # Regression-adjustment property: adjustment never moves the
-            # point estimate (adjust.py's module docstring has the proof).
-            assert row["mean_diff_adjusted"] == pytest.approx(row["mean_diff"])
-
-
-def test_run_gate_covariates_df_missing_scenario_raises():
-    cfg = _fast_config()
-    control_df, treatment_df = _paired_df_from_d(np.array([0.1, -0.2, 0.0, 0.15, -0.05]))
-    covariates_df = pd.DataFrame(
-        {
-            "scenario_id": ["s0", "s1", "s2"],  # missing s3, s4
-            "ego_speed_mps": [1.0, 2.0, 3.0],
-            "routing_command": ["GO_STRAIGHT"] * 3,
-        }
-    )
-    with pytest.raises(ValueError, match="scenario_id"):
-        decisions.run_gate(control_df, treatment_df, cfg, covariates_df=covariates_df, rng_seed=1)
 
 
 def test_gate_config_loads_from_yaml_with_expected_values():
